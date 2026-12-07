@@ -488,7 +488,7 @@ local function TweenObj(obj, duration, props)
 	return tw
 end
 
-local function MakeDivider(parent, color, layoutOrder, insetPx)
+local function MakeDivider(parent, color, layoutOrder, insetPx, transparency)
 	if insetPx and insetPx > 0 then
 		local wrap = Instance.new("Frame")
 		wrap.Name = "Divider"
@@ -505,7 +505,7 @@ local function MakeDivider(parent, color, layoutOrder, insetPx)
 		line.Position = UDim2.fromOffset(insetPx, 0)
 		line.Size = UDim2.new(1, -(insetPx * 2), 0, 1)
 		line.BackgroundColor3 = color
-		line.BackgroundTransparency = 0.93
+		line.BackgroundTransparency = if transparency ~= nil then transparency else 0.93
 		line.BorderSizePixel = 0
 		line.Parent = wrap
 		return wrap
@@ -515,6 +515,7 @@ local function MakeDivider(parent, color, layoutOrder, insetPx)
 	line.Name = "Divider"
 	line.Size = UDim2.new(1, 0, 0, 1)
 	line.BackgroundColor3 = color
+	line.BackgroundTransparency = if transparency ~= nil then transparency else 0
 	line.BorderSizePixel = 0
 	if layoutOrder then
 		line.LayoutOrder = layoutOrder
@@ -1914,7 +1915,7 @@ function ManualUI:CreateWindow(props)
 			local function AddRowSeparator()
 				local sep = nil
 				if Section.RowCount > 0 then
-					sep = MakeDivider(Container, Color3.fromRGB(255, 255, 255), NextOrder(), 54)
+					sep = MakeDivider(Container, Color3.fromRGB(255, 255, 255), NextOrder(), 0, 0.93)
 				end
 				Section.RowCount += 1
 				return sep
@@ -3181,7 +3182,7 @@ function ManualUI:CreateWindow(props)
 
 			-- ---- 9. DIVIDER ----
 			function Section:AddDivider()
-				return MakeDivider(Container, Color3.fromRGB(255, 255, 255), NextOrder(), 16)
+				return MakeDivider(Container, Color3.fromRGB(255, 255, 255), NextOrder(), 0, 0.93)
 			end
 
 			return Section
