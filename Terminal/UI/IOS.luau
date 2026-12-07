@@ -634,7 +634,8 @@ function ManualUI:CreateWindow(props)
 	local RestorePill = Instance.new("TextButton")
 	RestorePill.Name = "RestorePill"
 	RestorePill.Size = UDim2.fromOffset(148, 32)
-	RestorePill.Position = UDim2.new(0, 16, 1, -48)
+	RestorePill.AnchorPoint = Vector2.new(0.5, 0.5)
+	RestorePill.Position = UDim2.fromScale(0.5, 0.25)
 	RestorePill.BackgroundColor3 = Color3.fromRGB(36, 38, 48)
 	RestorePill.BackgroundTransparency = 0.18
 	RestorePill.BorderSizePixel = 0
@@ -2247,7 +2248,7 @@ function ManualUI:CreateWindow(props)
 
 				local il = Instance.new("UIListLayout")
 				il.SortOrder = Enum.SortOrder.LayoutOrder
-				il.Padding = UDim.new(0, 6)
+				il.Padding = UDim.new(0, 8)
 				il.Parent = inner
 
 				local topRow = Instance.new("Frame")
@@ -2264,84 +2265,57 @@ function ManualUI:CreateWindow(props)
 				local rowIcon, rowColor = ResolveRowIcon(eProps, eProps.Title or id, "sliders", Color3.fromRGB(255, 159, 10))
 				CreateIosIconBadge(topRow, rowIcon, rowColor, Color3.fromRGB(255, 159, 10), 28, UDim2.new(0, 0, 0.5, -14), 7, 16)
 
-				local tLbl = MakeTitleDesc(topRow, eProps.Title or id, eProps.Description, 72, 38)
+				local tLbl = MakeTitleDesc(topRow, eProps.Title or id, eProps.Description, 64, 38)
 				tLbl.Parent.AnchorPoint = Vector2.new(0, 0.5)
 				tLbl.Parent.Position = UDim2.new(0, 38, 0.5, 0)
 
-				local ValPill = Instance.new("Frame")
-				ValPill.AutomaticSize = Enum.AutomaticSize.X
-				ValPill.Size = UDim2.new(0, 0, 0, 22)
-				ValPill.AnchorPoint = Vector2.new(1, 0.5)
-				ValPill.Position = UDim2.new(1, 0, 0.5, 0)
-				ValPill.BackgroundColor3 = Color3.fromRGB(32, 33, 42)
-				ValPill.BorderSizePixel = 0
-				ValPill.Parent = topRow
-				CreateCorner(ValPill, 7)
-				local valStroke = CreateStroke(ValPill, Color3.fromRGB(66, 69, 86), 1)
-				valStroke.Transparency = 0.48
-
-				local valPad = Instance.new("UIPadding")
-				valPad.PaddingLeft = UDim.new(0, 8)
-				valPad.PaddingRight = UDim.new(0, 8)
-				valPad.Parent = ValPill
-
 				local ValLbl = Instance.new("TextLabel")
 				ValLbl.AutomaticSize = Enum.AutomaticSize.X
-				ValLbl.Size = UDim2.new(0, 0, 1, 0)
+				ValLbl.Size = UDim2.new(0, 0, 0, 20)
+				ValLbl.AnchorPoint = Vector2.new(1, 0.5)
+				ValLbl.Position = UDim2.new(1, 0, 0.5, 0)
 				ValLbl.BackgroundTransparency = 1
 				ValLbl.Text = ""
-				ValLbl.TextColor3 = Theme.Accent
-				ValLbl.TextSize = 12
+				ValLbl.TextColor3 = Theme.SubText
+				ValLbl.TextSize = 13
 				ValLbl.FontFace = Fonts.Mono
-				ValLbl.TextXAlignment = Enum.TextXAlignment.Center
-				ValLbl.Parent = ValPill
+				ValLbl.TextXAlignment = Enum.TextXAlignment.Right
+				ValLbl.Parent = topRow
 
 				local TrackHit = Instance.new("TextButton")
-				TrackHit.Size = UDim2.new(1, 0, 0, 26)
+				TrackHit.Size = UDim2.new(1, 0, 0, 20)
 				TrackHit.BackgroundTransparency = 1
 				TrackHit.Text = ""
 				TrackHit.LayoutOrder = 2
 				TrackHit.Parent = inner
 
 				local Bar = Instance.new("Frame")
-				Bar.Size = UDim2.new(1, 0, 0, 22)
-				Bar.Position = UDim2.new(0, 0, 0.5, -11)
-				Bar.BackgroundColor3 = Color3.fromRGB(32, 34, 44)
+				Bar.Size = UDim2.new(1, -14, 0, 4)
+				Bar.Position = UDim2.new(0, 7, 0.5, -2)
+				Bar.BackgroundColor3 = Color3.fromRGB(52, 54, 66)
 				Bar.BorderSizePixel = 0
-				Bar.ClipsDescendants = true
 				Bar.Parent = TrackHit
 				CreateCorner(Bar, 999)
-				local barStroke = CreateStroke(Bar, Color3.fromRGB(82, 86, 108), 1)
-				barStroke.Transparency = 0.42
-
-				local barGrad = Instance.new("UIGradient")
-				barGrad.Rotation = 90
-				barGrad.Color = ColorSequence.new({
-					ColorSequenceKeypoint.new(0, Color3.fromRGB(190, 195, 210)),
-					ColorSequenceKeypoint.new(0.45, Color3.fromRGB(240, 242, 250)),
-					ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 255)),
-				})
-				barGrad.Parent = Bar
 
 				local Fill = Instance.new("Frame")
 				Fill.Size = UDim2.fromScale(0, 1)
 				Fill.BackgroundColor3 = Theme.Accent
-				Fill.BackgroundTransparency = 0.05
 				Fill.BorderSizePixel = 0
 				Fill.Parent = Bar
 				CreateCorner(Fill, 999)
 
-				local fillGrad = Instance.new("UIGradient")
-				fillGrad.Rotation = 90
-				fillGrad.Color = ColorSequence.new({
-					ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
-					ColorSequenceKeypoint.new(0.55, Color3.fromRGB(225, 228, 240)),
-					ColorSequenceKeypoint.new(1, Color3.fromRGB(165, 170, 190)),
-				})
-				fillGrad.Parent = Fill
-
-				local fillStroke = CreateStroke(Fill, Color3.fromRGB(255, 255, 255), 1)
-				fillStroke.Transparency = 0.72
+				local Knob = Instance.new("Frame")
+				Knob.Name = "Knob"
+				Knob.Size = UDim2.fromOffset(14, 14)
+				Knob.AnchorPoint = Vector2.new(0.5, 0.5)
+				Knob.Position = UDim2.fromScale(0, 0.5)
+				Knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+				Knob.BorderSizePixel = 0
+				Knob.ZIndex = 2
+				Knob.Parent = Bar
+				CreateCorner(Knob, 999)
+				local knobStroke = CreateStroke(Knob, Color3.fromRGB(0, 0, 0), 1)
+				knobStroke.Transparency = 0.78
 
 				local listeners = {}
 				if type(eProps.Callback) == "function" then
@@ -2360,6 +2334,7 @@ function ManualUI:CreateWindow(props)
 				local function RenderSlider(v)
 					local ratio = math.clamp((v - minVal) / (maxVal - minVal), 0, 1)
 					Fill.Size = UDim2.fromScale(ratio, 1)
+					Knob.Position = UDim2.fromScale(ratio, 0.5)
 					if rounding == 0 then
 						ValLbl.Text = tostring(math.floor(v)) .. suffix
 					else
@@ -2397,6 +2372,7 @@ function ManualUI:CreateWindow(props)
 				RenderSlider(api.Value)
 
 				local sliding = false
+				local hovering = false
 				local function ApplyInputX(posX)
 					local absPos = Bar.AbsolutePosition.X
 					local absSize = math.max(Bar.AbsoluteSize.X, 1)
@@ -2409,19 +2385,22 @@ function ManualUI:CreateWindow(props)
 				end
 
 				Track(TrackHit.MouseEnter:Connect(function()
+					hovering = true
 					if not sliding then
-						TweenObj(barStroke, 0.1, { Transparency = 0.25 })
+						TweenObj(Knob, 0.12, { Size = UDim2.fromOffset(16, 16) })
 					end
 				end))
 				Track(TrackHit.MouseLeave:Connect(function()
+					hovering = false
 					if not sliding then
-						TweenObj(barStroke, 0.1, { Transparency = 0.42 })
+						TweenObj(Knob, 0.12, { Size = UDim2.fromOffset(14, 14) })
 					end
 				end))
 				Track(TrackHit.InputBegan:Connect(function(input)
 					if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 						sliding = true
-						TweenObj(barStroke, 0.1, { Transparency = 0.18 })
+						TweenObj(Knob, 0.1, { Size = UDim2.fromOffset(17, 17) })
+						TweenObj(ValLbl, 0.1, { TextColor3 = Theme.Accent })
 						ApplyInputX(input.Position.X)
 					end
 				end))
@@ -2434,7 +2413,8 @@ function ManualUI:CreateWindow(props)
 					if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 						if sliding then
 							sliding = false
-							TweenObj(barStroke, 0.1, { Transparency = 0.42 })
+							TweenObj(Knob, 0.12, { Size = hovering and UDim2.fromOffset(16, 16) or UDim2.fromOffset(14, 14) })
+							TweenObj(ValLbl, 0.12, { TextColor3 = Theme.SubText })
 						end
 					end
 				end))
