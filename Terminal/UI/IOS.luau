@@ -159,7 +159,7 @@ local Fonts = LoadFonts()
 local BaseDark = {
 	MainBg = Color3.fromRGB(11, 11, 14),
 	TopbarBg = Color3.fromRGB(16, 16, 20),
-	SidebarBg = Color3.fromRGB(15, 15, 19),
+	SidebarBg = Color3.fromRGB(11, 11, 14),
 	CardBg = Color3.fromRGB(20, 20, 25),
 	CardHeaderBg = Color3.fromRGB(26, 26, 33),
 	ElementBg = Color3.fromRGB(29, 29, 36),
@@ -315,6 +315,22 @@ local IconColorMap = {
 	info = Color3.fromRGB(94, 92, 230),
 	status = Color3.fromRGB(94, 92, 230),
 	activity = Color3.fromRGB(94, 92, 230),
+	play = Color3.fromRGB(10, 132, 255),
+	["sliders-horizontal"] = Color3.fromRGB(48, 209, 88),
+	code = Color3.fromRGB(50, 173, 230),
+	key = Color3.fromRGB(191, 90, 242),
+	folder = Color3.fromRGB(94, 92, 230),
+	globe = Color3.fromRGB(88, 101, 242),
+	clock = Color3.fromRGB(255, 159, 10),
+	["eye-off"] = Color3.fromRGB(191, 90, 242),
+	["shield-check"] = Color3.fromRGB(48, 209, 88),
+	gamepad = Color3.fromRGB(94, 92, 230),
+	["gamepad-2"] = Color3.fromRGB(94, 92, 230),
+	crown = Color3.fromRGB(255, 214, 10),
+	heart = Color3.fromRGB(255, 55, 95),
+	box = Color3.fromRGB(255, 159, 10),
+	package = Color3.fromRGB(255, 159, 10),
+	["refresh-cw"] = Color3.fromRGB(50, 173, 230),
 	bell = Color3.fromRGB(255, 69, 58),
 	target = Color3.fromRGB(255, 69, 58),
 }
@@ -745,19 +761,9 @@ function ManualUI:CreateWindow(props)
 	local Sidebar = Instance.new("Frame")
 	Sidebar.Name = "Sidebar"
 	Sidebar.Size = UDim2.new(0, SidebarWidth, 1, 0)
-	Sidebar.BackgroundColor3 = Theme.SidebarBg
+	Sidebar.BackgroundTransparency = 1
 	Sidebar.BorderSizePixel = 0
 	Sidebar.Parent = Body
-	CreateCorner(Sidebar, 14)
-
-	local SidebarRightMask = Instance.new("Frame")
-	SidebarRightMask.Name = "RightMask"
-	SidebarRightMask.Size = UDim2.new(0, 14, 1, 0)
-	SidebarRightMask.Position = UDim2.new(1, -14, 0, 0)
-	SidebarRightMask.BackgroundColor3 = Theme.SidebarBg
-	SidebarRightMask.BorderSizePixel = 0
-	SidebarRightMask.ZIndex = 0
-	SidebarRightMask.Parent = Sidebar
 
 	local SidebarRightBorder = Instance.new("Frame")
 	SidebarRightBorder.Size = UDim2.new(0, 1, 1, 0)
@@ -766,7 +772,11 @@ function ManualUI:CreateWindow(props)
 	SidebarRightBorder.BorderSizePixel = 0
 	SidebarRightBorder.Parent = Sidebar
 
-	-- Sidebar Brand Header (Icon | Name / Discord)
+	-- Sidebar Brand Header (Hardcoded UI Logo: Icon | Name / Discord)
+	local BRAND_ICON_ID = "135864740534728"
+	local BRAND_NAME = "Terminal Hub"
+	local BRAND_DISCORD = "discord.gg/rS4Sj9btBY"
+
 	local BrandHeight = 60
 	local BrandHeader = Instance.new("Frame")
 	BrandHeader.Name = "BrandHeader"
@@ -781,51 +791,36 @@ function ManualUI:CreateWindow(props)
 	BrandBottomBorder.BorderSizePixel = 0
 	BrandBottomBorder.Parent = BrandHeader
 
-	local rawBrandIcon = props.Icon
-	if rawBrandIcon == nil then
-		rawBrandIcon = "135864740534728"
-	end
-	local resolvedBrandIcon = ""
-	if type(rawBrandIcon) == "number" then
-		resolvedBrandIcon = "rbxthumb://type=Asset&id=" .. tostring(rawBrandIcon) .. "&w=150&h=150"
-	elseif type(rawBrandIcon) == "string" and rawBrandIcon ~= "" then
-		if rawBrandIcon:match("^%d+$") then
-			resolvedBrandIcon = "rbxthumb://type=Asset&id=" .. rawBrandIcon .. "&w=150&h=150"
-		else
-			resolvedBrandIcon = ResolveIconAsset(rawBrandIcon) or rawBrandIcon
-		end
-	end
+	local resolvedBrandIcon = "rbxthumb://type=Asset&id=" .. BRAND_ICON_ID .. "&w=150&h=150"
+
+	local BrandLogoFrame = Instance.new("Frame")
+	BrandLogoFrame.Name = "BrandLogo"
+	BrandLogoFrame.Size = UDim2.fromOffset(36, 36)
+	BrandLogoFrame.Position = UDim2.new(0, 12, 0.5, -18)
+	BrandLogoFrame.BackgroundColor3 = Color3.fromRGB(24, 26, 34)
+	BrandLogoFrame.BorderSizePixel = 0
+	BrandLogoFrame.ClipsDescendants = true
+	BrandLogoFrame.Parent = BrandHeader
+	CreateCorner(BrandLogoFrame, 10)
+	local brandLogoStroke = CreateStroke(BrandLogoFrame, Color3.fromRGB(64, 68, 86), 1)
+	brandLogoStroke.Transparency = 0.35
 
 	local BrandIconImg = Instance.new("ImageLabel")
 	BrandIconImg.Name = "BrandIcon"
-	BrandIconImg.Size = UDim2.fromOffset(36, 36)
-	BrandIconImg.Position = UDim2.new(0, 12, 0.5, -18)
+	BrandIconImg.Size = UDim2.fromScale(1, 1)
 	BrandIconImg.BackgroundTransparency = 1
 	BrandIconImg.BorderSizePixel = 0
 	BrandIconImg.Image = resolvedBrandIcon
 	BrandIconImg.ScaleType = Enum.ScaleType.Fit
-	BrandIconImg.Parent = BrandHeader
-
-	local assetNum = type(resolvedBrandIcon) == "string" and resolvedBrandIcon:match("^rbxassetid://(%d+)$")
-	if assetNum then
-		task.spawn(function()
-			local ContentProvider = game:GetService("ContentProvider")
-			pcall(function()
-				ContentProvider:PreloadAsync({ resolvedBrandIcon }, function(_, status)
-					if status == Enum.AssetFetchStatus.Failure and BrandIconImg.Parent then
-						BrandIconImg.Image = "rbxthumb://type=Asset&id=" .. assetNum .. "&w=150&h=150"
-					end
-				end)
-			end)
-		end)
-	end
+	BrandIconImg.Parent = BrandLogoFrame
+	CreateCorner(BrandIconImg, 10)
 
 	local TitleLabel = Instance.new("TextLabel")
 	TitleLabel.Name = "Title"
 	TitleLabel.Size = UDim2.new(1, -64, 0, 18)
 	TitleLabel.Position = UDim2.fromOffset(56, 13)
 	TitleLabel.BackgroundTransparency = 1
-	TitleLabel.Text = tostring(props.Title or "Terminal Hub")
+	TitleLabel.Text = BRAND_NAME
 	TitleLabel.TextColor3 = Theme.Text
 	TitleLabel.TextSize = 14
 	TitleLabel.FontFace = Fonts.SemiBold
@@ -839,7 +834,7 @@ function ManualUI:CreateWindow(props)
 	SubLabel.Position = UDim2.fromOffset(56, 33)
 	SubLabel.BackgroundTransparency = 1
 	SubLabel.AutoButtonColor = false
-	SubLabel.Text = tostring(props.SubTitle or props.Discord or "discord.gg/rS4Sj9btBY")
+	SubLabel.Text = BRAND_DISCORD
 	SubLabel.TextColor3 = Theme.SubText
 	SubLabel.TextSize = 10
 	SubLabel.FontFace = Fonts.Mono
@@ -1162,12 +1157,8 @@ function ManualUI:CreateWindow(props)
 		self:SetVisible(not Visible)
 	end
 
-	function Window:SetTitle(title, subTitle)
-		TitleLabel.Text = tostring(title or "")
+	function Window:SetTitle(title)
 		PillLbl.Text = tostring(title or "ManualUI")
-		if subTitle ~= nil then
-			SubLabel.Text = tostring(subTitle)
-		end
 	end
 
 	function Window:SetFooter(title, sub, userId)
@@ -1429,17 +1420,26 @@ function ManualUI:CreateWindow(props)
 		return { Dismiss = Dismiss }
 	end
 
+	local function EnsureFolderPath(folderPath)
+		if typeof(isfolder) ~= "function" or typeof(makefolder) ~= "function" then
+			return
+		end
+		local acc = ""
+		for segment in string.gmatch(tostring(folderPath), "[^/\\]+") do
+			acc = if acc == "" then segment else (acc .. "/" .. segment)
+			local okF, exists = pcall(isfolder, acc)
+			if okF and not exists then
+				pcall(makefolder, acc)
+			end
+		end
+	end
+
 	function Window:SaveConfig(configName)
 		if typeof(writefile) ~= "function" then
 			return false, "writefile unavailable"
 		end
 		local name = tostring(configName or "default")
-		if typeof(isfolder) == "function" and typeof(makefolder) == "function" then
-			local okF, exists = pcall(isfolder, ConfigFolder)
-			if okF and not exists then
-				pcall(makefolder, ConfigFolder)
-			end
-		end
+		EnsureFolderPath(ConfigFolder)
 
 		local payload = {}
 		for id, opt in pairs(self.Options) do
@@ -1812,7 +1812,6 @@ function ManualUI:CreateWindow(props)
 			sProps = sProps or {}
 			local secTitle = tostring(sProps.Title or "Section")
 			local secDesc = type(sProps.Description) == "string" and sProps.Description or ""
-			local secIcon = sProps.Icon or self.Icon or "layers"
 
 			self.SectionCount += 1
 			local order = self.SectionCount
@@ -1832,25 +1831,14 @@ function ManualUI:CreateWindow(props)
 
 			local Header = Instance.new("Frame")
 			Header.Name = "Header"
-			Header.Size = UDim2.new(1, 0, 0, 26)
+			Header.Size = UDim2.new(1, 0, 0, 22)
 			Header.BackgroundTransparency = 1
 			Header.LayoutOrder = 1
 			Header.Parent = SectionGroup
 
-			CreateIosIconBadge(
-				Header,
-				secIcon,
-				sProps.IconColor,
-				Theme.Accent,
-				20,
-				UDim2.new(0, 2, 0.5, -10),
-				6,
-				12
-			)
-
 			local HeaderLbl = Instance.new("TextLabel")
-			HeaderLbl.Size = (secDesc ~= "") and UDim2.new(0.6, -30, 1, 0) or UDim2.new(1, -34, 1, 0)
-			HeaderLbl.Position = UDim2.fromOffset(30, 0)
+			HeaderLbl.Size = (secDesc ~= "") and UDim2.new(0.6, -8, 1, 0) or UDim2.new(1, -8, 1, 0)
+			HeaderLbl.Position = UDim2.fromOffset(4, 0)
 			HeaderLbl.BackgroundTransparency = 1
 			HeaderLbl.Text = secTitle
 			HeaderLbl.TextColor3 = Color3.fromRGB(240, 242, 248)
@@ -1925,10 +1913,40 @@ function ManualUI:CreateWindow(props)
 			local function AddRowSeparator()
 				local sep = nil
 				if Section.RowCount > 0 then
-					sep = MakeDivider(Container, Color3.fromRGB(255, 255, 255), NextOrder(), 16)
+					sep = MakeDivider(Container, Color3.fromRGB(255, 255, 255), NextOrder(), 54)
 				end
 				Section.RowCount += 1
 				return sep
+			end
+
+			local RowIconKeywords = {
+				{ keys = { "auto", "bot" }, icon = "bot", color = Color3.fromRGB(255, 159, 10) },
+				{ keys = { "farm", "wave", "inf" }, icon = "flame", color = Color3.fromRGB(48, 209, 88) },
+				{ keys = { "attack", "combat", "kill", "skill", "unit", "upgrade", "sell", "place" }, icon = "swords", color = Color3.fromRGB(255, 69, 58) },
+				{ keys = { "visual", "esp", "hide", "view" }, icon = "eye", color = Color3.fromRGB(191, 90, 242) },
+				{ keys = { "teleport", "tp", "map", "stage", "world", "story", "act", "chapter", "difficulty" }, icon = "compass", color = Color3.fromRGB(50, 173, 230) },
+				{ keys = { "speed", "walk", "jump", "delay", "rate", "timer" }, icon = "activity", color = Color3.fromRGB(255, 159, 10) },
+				{ keys = { "save", "load", "config", "folder", "export", "preset" }, icon = "folder", color = Color3.fromRGB(94, 92, 230) },
+				{ keys = { "key", "bind", "lock" }, icon = "key", color = Color3.fromRGB(191, 90, 242) },
+				{ keys = { "notify", "alert", "webhook", "ping" }, icon = "bell", color = Color3.fromRGB(255, 69, 58) },
+				{ keys = { "fps", "boost", "perf", "cpu" }, icon = "cpu", color = Color3.fromRGB(255, 159, 10) },
+				{ keys = { "player", "user", "profile", "team" }, icon = "user", color = Color3.fromRGB(48, 209, 88) },
+				{ keys = { "discord", "web", "url", "server", "lobby", "join" }, icon = "globe", color = Color3.fromRGB(88, 101, 242) },
+			}
+
+			local function ResolveRowIcon(eProps, titleText, defaultIcon, defaultColor)
+				if type(eProps.Icon) == "string" and eProps.Icon ~= "" then
+					return eProps.Icon, eProps.IconColor or defaultColor
+				end
+				local lowerTitle = string.lower(tostring(titleText or ""))
+				for _, rule in ipairs(RowIconKeywords) do
+					for _, kw in ipairs(rule.keys) do
+						if string.find(lowerTitle, kw, 1, true) then
+							return rule.icon, eProps.IconColor or rule.color
+						end
+					end
+				end
+				return defaultIcon, eProps.IconColor or defaultColor
 			end
 
 			local function RegisterSearchRow(frame, divider, titleText, descText)
@@ -1970,9 +1988,11 @@ function ManualUI:CreateWindow(props)
 				return box
 			end
 
-			local function MakeTitleDesc(parent, titleText, descText, rightReserve)
+			local function MakeTitleDesc(parent, titleText, descText, rightReserve, leftOffset)
+				local left = leftOffset or 0
 				local holder = Instance.new("Frame")
-				holder.Size = UDim2.new(1, -(rightReserve or 0), 0, 0)
+				holder.Position = UDim2.fromOffset(left, 0)
+				holder.Size = UDim2.new(1, -(left + (rightReserve or 0)), 0, 0)
 				holder.AutomaticSize = Enum.AutomaticSize.Y
 				holder.BackgroundTransparency = 1
 				holder.Parent = parent
@@ -2022,7 +2042,16 @@ function ManualUI:CreateWindow(props)
 				end
 
 				local box = MakeRowFrame("Toggle_" .. tostring(id), true, nil, eProps.Title or id, eProps.Description)
-				local tLbl = MakeTitleDesc(box, eProps.Title or id, eProps.Description, 56)
+				local boxConstraint = Instance.new("UISizeConstraint")
+				boxConstraint.MinSize = Vector2.new(0, 52)
+				boxConstraint.Parent = box
+
+				local rowIcon, rowColor = ResolveRowIcon(eProps, eProps.Title or id, "sliders-horizontal", Color3.fromRGB(48, 209, 88))
+				CreateIosIconBadge(box, rowIcon, rowColor, Color3.fromRGB(48, 209, 88), 28, UDim2.new(0, 0, 0.5, -14), 7, 16)
+
+				local tLbl = MakeTitleDesc(box, eProps.Title or id, eProps.Description, 56, 38)
+				tLbl.Parent.AnchorPoint = Vector2.new(0, 0.5)
+				tLbl.Parent.Position = UDim2.new(0, 38, 0.5, 0)
 
 				local Switch = Instance.new("Frame")
 				Switch.Size = UDim2.fromOffset(44, 22)
@@ -2118,13 +2147,27 @@ function ManualUI:CreateWindow(props)
 			function Section:AddButton(eProps)
 				eProps = eProps or {}
 				local box = MakeRowFrame("Button_" .. tostring(eProps.Title or "Btn"), true, nil, eProps.Title or "Button", eProps.Description)
+				local boxConstraint = Instance.new("UISizeConstraint")
+				boxConstraint.MinSize = Vector2.new(0, 52)
+				boxConstraint.Parent = box
+
 				local isAccent = eProps.Accent == true
 				if isAccent then
 					box.BackgroundColor3 = Theme.Accent
 					box.BackgroundTransparency = 0.91
 				end
 
-				local tLbl = MakeTitleDesc(box, eProps.Title or "Button", eProps.Description, 24)
+				local rowIcon, rowColor = ResolveRowIcon(
+					eProps,
+					eProps.Title or "Button",
+					isAccent and "rocket" or "play",
+					isAccent and Theme.Accent or Color3.fromRGB(10, 132, 255)
+				)
+				CreateIosIconBadge(box, rowIcon, rowColor, Color3.fromRGB(10, 132, 255), 28, UDim2.new(0, 0, 0.5, -14), 7, 16)
+
+				local tLbl = MakeTitleDesc(box, eProps.Title or "Button", eProps.Description, 24, 38)
+				tLbl.Parent.AnchorPoint = Vector2.new(0, 0.5)
+				tLbl.Parent.Position = UDim2.new(0, 38, 0.5, 0)
 				if isAccent then
 					tLbl.TextColor3 = Theme.Accent
 				end
@@ -2214,13 +2257,22 @@ function ManualUI:CreateWindow(props)
 				topRow.LayoutOrder = 1
 				topRow.Parent = inner
 
-				local tLbl = MakeTitleDesc(topRow, eProps.Title or id, eProps.Description, 72)
+				local topConstraint = Instance.new("UISizeConstraint")
+				topConstraint.MinSize = Vector2.new(0, 28)
+				topConstraint.Parent = topRow
+
+				local rowIcon, rowColor = ResolveRowIcon(eProps, eProps.Title or id, "sliders", Color3.fromRGB(255, 159, 10))
+				CreateIosIconBadge(topRow, rowIcon, rowColor, Color3.fromRGB(255, 159, 10), 28, UDim2.new(0, 0, 0.5, -14), 7, 16)
+
+				local tLbl = MakeTitleDesc(topRow, eProps.Title or id, eProps.Description, 72, 38)
+				tLbl.Parent.AnchorPoint = Vector2.new(0, 0.5)
+				tLbl.Parent.Position = UDim2.new(0, 38, 0.5, 0)
 
 				local ValPill = Instance.new("Frame")
 				ValPill.AutomaticSize = Enum.AutomaticSize.X
 				ValPill.Size = UDim2.new(0, 0, 0, 22)
-				ValPill.AnchorPoint = Vector2.new(1, 0)
-				ValPill.Position = UDim2.new(1, 0, 0, -1)
+				ValPill.AnchorPoint = Vector2.new(1, 0.5)
+				ValPill.Position = UDim2.new(1, 0, 0.5, 0)
 				ValPill.BackgroundColor3 = Color3.fromRGB(32, 33, 42)
 				ValPill.BorderSizePixel = 0
 				ValPill.Parent = topRow
@@ -2245,37 +2297,51 @@ function ManualUI:CreateWindow(props)
 				ValLbl.Parent = ValPill
 
 				local TrackHit = Instance.new("TextButton")
-				TrackHit.Size = UDim2.new(1, 0, 0, 20)
+				TrackHit.Size = UDim2.new(1, 0, 0, 26)
 				TrackHit.BackgroundTransparency = 1
 				TrackHit.Text = ""
 				TrackHit.LayoutOrder = 2
 				TrackHit.Parent = inner
 
 				local Bar = Instance.new("Frame")
-				Bar.Size = UDim2.new(1, -16, 0, 5)
-				Bar.Position = UDim2.new(0, 8, 0.5, -2)
-				Bar.BackgroundColor3 = Color3.fromRGB(48, 50, 62)
+				Bar.Size = UDim2.new(1, 0, 0, 22)
+				Bar.Position = UDim2.new(0, 0, 0.5, -11)
+				Bar.BackgroundColor3 = Color3.fromRGB(32, 34, 44)
 				Bar.BorderSizePixel = 0
+				Bar.ClipsDescendants = true
 				Bar.Parent = TrackHit
-				CreateCorner(Bar, 3)
+				CreateCorner(Bar, 999)
+				local barStroke = CreateStroke(Bar, Color3.fromRGB(82, 86, 108), 1)
+				barStroke.Transparency = 0.42
+
+				local barGrad = Instance.new("UIGradient")
+				barGrad.Rotation = 90
+				barGrad.Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, Color3.fromRGB(190, 195, 210)),
+					ColorSequenceKeypoint.new(0.45, Color3.fromRGB(240, 242, 250)),
+					ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 255)),
+				})
+				barGrad.Parent = Bar
 
 				local Fill = Instance.new("Frame")
 				Fill.Size = UDim2.fromScale(0, 1)
 				Fill.BackgroundColor3 = Theme.Accent
+				Fill.BackgroundTransparency = 0.05
 				Fill.BorderSizePixel = 0
 				Fill.Parent = Bar
-				CreateCorner(Fill, 3)
+				CreateCorner(Fill, 999)
 
-				local Thumb = Instance.new("Frame")
-				Thumb.Size = UDim2.fromOffset(16, 16)
-				Thumb.AnchorPoint = Vector2.new(0.5, 0.5)
-				Thumb.Position = UDim2.fromScale(0, 0.5)
-				Thumb.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-				Thumb.BorderSizePixel = 0
-				Thumb.Parent = Bar
-				CreateCorner(Thumb, 9)
-				local thumbStroke = CreateStroke(Thumb, Color3.fromRGB(16, 17, 22), 1)
-				thumbStroke.Transparency = 0.55
+				local fillGrad = Instance.new("UIGradient")
+				fillGrad.Rotation = 90
+				fillGrad.Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+					ColorSequenceKeypoint.new(0.55, Color3.fromRGB(225, 228, 240)),
+					ColorSequenceKeypoint.new(1, Color3.fromRGB(165, 170, 190)),
+				})
+				fillGrad.Parent = Fill
+
+				local fillStroke = CreateStroke(Fill, Color3.fromRGB(255, 255, 255), 1)
+				fillStroke.Transparency = 0.72
 
 				local listeners = {}
 				if type(eProps.Callback) == "function" then
@@ -2294,7 +2360,6 @@ function ManualUI:CreateWindow(props)
 				local function RenderSlider(v)
 					local ratio = math.clamp((v - minVal) / (maxVal - minVal), 0, 1)
 					Fill.Size = UDim2.fromScale(ratio, 1)
-					Thumb.Position = UDim2.fromScale(ratio, 0.5)
 					if rounding == 0 then
 						ValLbl.Text = tostring(math.floor(v)) .. suffix
 					else
@@ -2345,18 +2410,18 @@ function ManualUI:CreateWindow(props)
 
 				Track(TrackHit.MouseEnter:Connect(function()
 					if not sliding then
-						TweenObj(Thumb, 0.1, { Size = UDim2.fromOffset(18, 18) })
+						TweenObj(barStroke, 0.1, { Transparency = 0.25 })
 					end
 				end))
 				Track(TrackHit.MouseLeave:Connect(function()
 					if not sliding then
-						TweenObj(Thumb, 0.1, { Size = UDim2.fromOffset(16, 16) })
+						TweenObj(barStroke, 0.1, { Transparency = 0.42 })
 					end
 				end))
 				Track(TrackHit.InputBegan:Connect(function(input)
 					if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 						sliding = true
-						TweenObj(Thumb, 0.1, { Size = UDim2.fromOffset(18, 18) })
+						TweenObj(barStroke, 0.1, { Transparency = 0.18 })
 						ApplyInputX(input.Position.X)
 					end
 				end))
@@ -2369,7 +2434,7 @@ function ManualUI:CreateWindow(props)
 					if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 						if sliding then
 							sliding = false
-							TweenObj(Thumb, 0.1, { Size = UDim2.fromOffset(16, 16) })
+							TweenObj(barStroke, 0.1, { Transparency = 0.42 })
 						end
 					end
 				end))
@@ -2402,9 +2467,12 @@ function ManualUI:CreateWindow(props)
 				rowConstraint.MinSize = Vector2.new(0, 30)
 				rowConstraint.Parent = topRow
 
-				local tLbl = MakeTitleDesc(topRow, eProps.Title or id, eProps.Description, dropWidth + 12)
+				local rowIcon, rowColor = ResolveRowIcon(eProps, eProps.Title or id, "layers", Color3.fromRGB(94, 92, 230))
+				CreateIosIconBadge(topRow, rowIcon, rowColor, Color3.fromRGB(94, 92, 230), 28, UDim2.new(0, 0, 0.5, -14), 7, 16)
+
+				local tLbl = MakeTitleDesc(topRow, eProps.Title or id, eProps.Description, dropWidth + 12, 38)
 				tLbl.Parent.AnchorPoint = Vector2.new(0, 0.5)
-				tLbl.Parent.Position = UDim2.new(0, 0, 0.5, 0)
+				tLbl.Parent.Position = UDim2.new(0, 38, 0.5, 0)
 
 				local HeaderBtn = Instance.new("TextButton")
 				HeaderBtn.Size = UDim2.fromOffset(dropWidth, 30)
@@ -2760,8 +2828,23 @@ function ManualUI:CreateWindow(props)
 					il.Padding = UDim.new(0, 6)
 					il.Parent = inner
 
-					tLbl = MakeTitleDesc(inner, eProps.Title or id, eProps.Description, 0)
-					tLbl.Parent.LayoutOrder = 1
+					local topRow = Instance.new("Frame")
+					topRow.Size = UDim2.new(1, 0, 0, 0)
+					topRow.AutomaticSize = Enum.AutomaticSize.Y
+					topRow.BackgroundTransparency = 1
+					topRow.LayoutOrder = 1
+					topRow.Parent = inner
+
+					local topConstraint = Instance.new("UISizeConstraint")
+					topConstraint.MinSize = Vector2.new(0, 28)
+					topConstraint.Parent = topRow
+
+					local rowIcon, rowColor = ResolveRowIcon(eProps, eProps.Title or id, "terminal", Color3.fromRGB(50, 173, 230))
+					CreateIosIconBadge(topRow, rowIcon, rowColor, Color3.fromRGB(50, 173, 230), 28, UDim2.new(0, 0, 0.5, -14), 7, 16)
+
+					tLbl = MakeTitleDesc(topRow, eProps.Title or id, eProps.Description, 0, 38)
+					tLbl.Parent.AnchorPoint = Vector2.new(0, 0.5)
+					tLbl.Parent.Position = UDim2.new(0, 38, 0.5, 0)
 
 					InputFrame = Instance.new("Frame")
 					InputFrame.Size = UDim2.new(1, 0, 0, 32)
@@ -2778,9 +2861,12 @@ function ManualUI:CreateWindow(props)
 					rowConstraint.MinSize = Vector2.new(0, 30)
 					rowConstraint.Parent = rowWrap
 
-					tLbl = MakeTitleDesc(rowWrap, eProps.Title or id, eProps.Description, inputWidth + 12)
+					local rowIcon, rowColor = ResolveRowIcon(eProps, eProps.Title or id, "terminal", Color3.fromRGB(50, 173, 230))
+					CreateIosIconBadge(rowWrap, rowIcon, rowColor, Color3.fromRGB(50, 173, 230), 28, UDim2.new(0, 0, 0.5, -14), 7, 16)
+
+					tLbl = MakeTitleDesc(rowWrap, eProps.Title or id, eProps.Description, inputWidth + 12, 38)
 					tLbl.Parent.AnchorPoint = Vector2.new(0, 0.5)
-					tLbl.Parent.Position = UDim2.new(0, 0, 0.5, 0)
+					tLbl.Parent.Position = UDim2.new(0, 38, 0.5, 0)
 
 					InputFrame = Instance.new("Frame")
 					InputFrame.Size = UDim2.fromOffset(inputWidth, 30)
@@ -2892,7 +2978,16 @@ function ManualUI:CreateWindow(props)
 				end
 
 				local box = MakeRowFrame("Keybind_" .. tostring(id), true, nil, eProps.Title or id, eProps.Description)
-				local tLbl = MakeTitleDesc(box, eProps.Title or id, eProps.Description, 78)
+				local boxConstraint = Instance.new("UISizeConstraint")
+				boxConstraint.MinSize = Vector2.new(0, 52)
+				boxConstraint.Parent = box
+
+				local rowIcon, rowColor = ResolveRowIcon(eProps, eProps.Title or id, "key", Color3.fromRGB(191, 90, 242))
+				CreateIosIconBadge(box, rowIcon, rowColor, Color3.fromRGB(191, 90, 242), 28, UDim2.new(0, 0, 0.5, -14), 7, 16)
+
+				local tLbl = MakeTitleDesc(box, eProps.Title or id, eProps.Description, 78, 38)
+				tLbl.Parent.AnchorPoint = Vector2.new(0, 0.5)
+				tLbl.Parent.Position = UDim2.new(0, 38, 0.5, 0)
 
 				local BindBtn = Instance.new("TextButton")
 				BindBtn.Size = UDim2.fromOffset(68, 28)
@@ -2981,7 +3076,14 @@ function ManualUI:CreateWindow(props)
 			function Section:AddParagraph(eProps)
 				eProps = eProps or {}
 				local box = MakeRowFrame("Paragraph", true, nil, eProps.Title or "Info", eProps.Content)
-				local tLbl, dLbl = MakeTitleDesc(box, eProps.Title or "Info", eProps.Content or "", 0)
+				local boxConstraint = Instance.new("UISizeConstraint")
+				boxConstraint.MinSize = Vector2.new(0, 52)
+				boxConstraint.Parent = box
+
+				local rowIcon, rowColor = ResolveRowIcon(eProps, eProps.Title or "Info", "info", Color3.fromRGB(118, 118, 128))
+				CreateIosIconBadge(box, rowIcon, rowColor, Color3.fromRGB(118, 118, 128), 28, UDim2.new(0, 0, 0, 0), 7, 16)
+
+				local tLbl, dLbl = MakeTitleDesc(box, eProps.Title or "Info", eProps.Content or "", 0, 38)
 
 				local api = {}
 				function api:SetTitle(t)
@@ -3018,8 +3120,12 @@ function ManualUI:CreateWindow(props)
 				pad.PaddingRight = UDim.new(0, 16)
 				pad.Parent = row
 
+				local rowIcon, rowColor = ResolveRowIcon(eProps, eProps.Label or id, "activity", Color3.fromRGB(255, 55, 95))
+				CreateIosIconBadge(row, rowIcon, rowColor, Color3.fromRGB(255, 55, 95), 28, UDim2.new(0, 0, 0.5, -14), 7, 16)
+
 				local Lbl = Instance.new("TextLabel")
-				Lbl.Size = UDim2.new(0.55, 0, 1, 0)
+				Lbl.Size = UDim2.new(0.55, -38, 1, 0)
+				Lbl.Position = UDim2.fromOffset(38, 0)
 				Lbl.BackgroundTransparency = 1
 				Lbl.Text = tostring(eProps.Label or id)
 				Lbl.TextColor3 = Color3.fromRGB(236, 238, 245)
