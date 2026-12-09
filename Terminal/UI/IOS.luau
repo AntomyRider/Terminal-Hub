@@ -336,77 +336,298 @@ local IconColorMap = {
 }
 
 local LucidePackLoaded = false
-local function LoadFullLucidePack()
-	if LucidePackLoaded then
-		return
-	end
-	LucidePackLoaded = true
+local LucideDirectLoaded = false
+local LucideDirectLib = nil
 
-	local cacheFile = "ManualUI_LucideIcons.lua"
-	local source
+local function NormalizeIconName(icon)
+	if type(icon) ~= "string" then
+		return ""
+	end
+	local s = icon:gsub("^%s+", ""):gsub("%s+$", "")
+	local lowerHead = string.lower(s)
+	if lowerHead:sub(1, 7) == "lucide:" or lowerHead:sub(1, 7) == "lucide-" or lowerHead:sub(1, 7) == "lucide/" then
+		s = s:sub(8)
+	end
+	s = s:gsub("(%u)(%u%l)", "%1-%2")
+	s = s:gsub("(%l)(%u)", "%1-%2")
+	s = s:gsub("(%a)(%d)", "%1-%2")
+	s = string.lower(s)
+	s = s:gsub("[_%s]+", "-")
+	s = s:gsub("%-+", "-")
+	s = s:gsub("^%-+", ""):gsub("%-+$", "")
+	return s
+end
+
+local function NormalizeIconData(raw)
+	if type(raw) == "string" and raw ~= "" then
+		return { Image = raw }
+	elseif type(raw) == "table" then
+		local img = raw.Image or raw.Url or raw.Asset
+		if type(img) == "string" and img ~= "" then
+			return {
+				Image = img,
+				ImageRectOffset = raw.ImageRectOffset,
+				ImageRectSize = raw.ImageRectSize,
+			}
+		end
+	end
+	return nil
+end
+
+local function ReadOrFetchText(cacheFile, url)
 	if typeof(isfile) == "function" and typeof(readfile) == "function" then
 		local okHas, exists = pcall(isfile, cacheFile)
 		if okHas and exists then
 			local okRead, content = pcall(readfile, cacheFile)
 			if okRead and type(content) == "string" and #content > 0 then
-				source = content
+				return content
 			end
 		end
 	end
 
-	if not source then
-		local url = "https://raw.githubusercontent.com/dawid-scripts/Fluent/master/src/Icons.lua"
-		local okGet, data = pcall(game.HttpGet, game, url)
-		if okGet and type(data) == "string" and #data > 0 then
-			source = data
-			if typeof(writefile) == "function" then
-				pcall(writefile, cacheFile, data)
+	local okGet, data = pcall(game.HttpGet, game, url)
+	if okGet and type(data) == "string" and #data > 0 then
+		if typeof(writefile) == "function" then
+			pcall(writefile, cacheFile, data)
+		end
+		return data
+	end
+
+	return nil
+end
+
+local function PopulateLucideTable(tbl)
+	if type(tbl) ~= "table" then
+		return 0
+	end
+	local mapTbl = type(tbl.assets) == "table" and tbl.assets or tbl
+	local count = 0
+	for k, v in pairs(mapTbl) do
+		if type(k) == "string" and (type(v) == "string" or type(v) == "table") then
+			local clean = NormalizeIconName(k)
+			if clean ~= "" and LucideAssets[clean] == nil then
+				LucideAssets[clean] = v
+				count += 1
 			end
 		end
 	end
+	return count
+end
 
-	if source and typeof(loadstring) == "function" then
-		local okLoad, fn = pcall(loadstring, source)
-		if okLoad and type(fn) == "function" then
-			local okRun, tbl = pcall(fn)
-			if okRun and type(tbl) == "table" and type(tbl.assets) == "table" then
-				for k, v in pairs(tbl.assets) do
-					if type(k) == "string" and type(v) == "string" then
-						local clean = k:gsub("^lucide%-", "")
-						if LucideAssets[clean] == nil then
-							LucideAssets[clean] = v
+local function LoadFullLucidePack()
+	if LucidePackLoaded then
+		return
+	end
+
+	local sources = {
+		{
+			Cache = "ManualUI_LucideIcons_v2.lua",
+			Url = "https://raw.githubusercontent.com/Footagesus/Icons/main/lucide/dist/Icons.lua",
+		},
+		{
+			Cache = "ManualUI_LucideIcons.lua",
+			Url = "https://raw.githubusercontent.com/dawid-scripts/Fluent/master/src/Icons.lua",
+		},
+	}
+
+	local loadedCount = 0
+	if typeof(loadstring) == "function" then
+		for _, srcInfo in ipairs(sources) do
+			local source = ReadOrFetchText(srcInfo.Cache, srcInfo.Url)
+			if source then
+				local okLoad, fn = pcall(loadstring, source)
+				if okLoad and type(fn) == "function" then
+					local okRun, tbl = pcall(fn)
+					if okRun and type(tbl) == "table" then
+						local added = PopulateLucideTable(tbl)
+						loadedCount += added
+						if added > 0 then
+							break
 						end
 					end
 				end
 			end
 		end
 	end
+
+	if loadedCount > 0 or LucideDirectLib ~= nil then
+		LucidePackLoaded = true
+	end
+end
+
+local function LoadDirectSpritesheetFallback()
+	if LucideDirectLoaded then
+		return LucideDirectLib
+	end
+	LucideDirectLoaded = true
+
+	if typeof(loadstring) ~= "function" then
+		return nil
+	end
+
+	local source = ReadOrFetchText(
+		"ManualUI_LucideDirect.lua",
+		"https://raw.githubusercontent.com/deividcomsono/lucide-roblox-direct/main/source.lua"
+	)
+	if not source then
+		return nil
+	end
+
+	local okLoad, fn = pcall(loadstring, source)
+	if okLoad and type(fn) == "function" then
+		local okRun, lib = pcall(fn)
+		if okRun and type(lib) == "table" and type(lib.GetAsset) == "function" then
+			LucideDirectLib = lib
+			LucidePackLoaded = true
+			return lib
+		end
+	end
+
+	return nil
+end
+
+local function LookupKey(k)
+	if k == "" then
+		return nil
+	end
+	local hit = LucideAssets[k]
+	if hit ~= nil then
+		return hit
+	end
+	local splitDigits = k:gsub("(%d)(%d)", "%1-%2")
+	if splitDigits ~= k then
+		return LucideAssets[splitDigits]
+	end
+	return nil
+end
+
+local function ResolveIconData(icon)
+	local t = type(icon)
+	if t == "number" then
+		return { Image = "rbxassetid://" .. tostring(math.floor(icon)) }
+	elseif t == "table" then
+		return NormalizeIconData(icon)
+	elseif t ~= "string" or icon == "" then
+		return nil
+	end
+
+	local trimmed = icon:gsub("^%s+", ""):gsub("%s+$", "")
+	if trimmed == "" then
+		return nil
+	end
+
+	local lowerTrim = string.lower(trimmed)
+	if lowerTrim:sub(1, 13) == "rbxassetid://"
+		or lowerTrim:sub(1, 11) == "rbxasset://"
+		or lowerTrim:sub(1, 11) == "rbxthumb://"
+		or lowerTrim:sub(1, 7) == "http://"
+		or lowerTrim:sub(1, 8) == "https://" then
+		return { Image = trimmed }
+	end
+
+	if trimmed:match("^%d+$") then
+		return { Image = "rbxassetid://" .. trimmed }
+	end
+
+	local key = NormalizeIconName(trimmed)
+	key = IconAliases[key] or key
+
+	local found = LookupKey(key)
+	if found == nil then
+		LoadFullLucidePack()
+		found = LookupKey(key)
+	end
+
+	if found == nil then
+		local lib = LoadDirectSpritesheetFallback()
+		if lib then
+			local variants = { key }
+			local splitDigits = key:gsub("(%d)(%d)", "%1-%2")
+			if splitDigits ~= key then
+				table.insert(variants, splitDigits)
+			end
+			for _, vKey in ipairs(variants) do
+				local ok, assetData = pcall(lib.GetAsset, vKey, 48)
+				if ok and type(assetData) == "table" and type(assetData.Url) == "string" and assetData.Url ~= "" then
+					found = {
+						Image = assetData.Url,
+						ImageRectOffset = assetData.ImageRectOffset,
+						ImageRectSize = assetData.ImageRectSize,
+					}
+					LucideAssets[key] = found
+					break
+				end
+			end
+		end
+	end
+
+	return NormalizeIconData(found)
 end
 
 local function ResolveIconAsset(icon)
-	if type(icon) ~= "string" or icon == "" then
-		return nil
+	local data = ResolveIconData(icon)
+	return data and data.Image or nil, data
+end
+
+local function ApplyIconToImage(imgLabel, icon)
+	local data = ResolveIconData(icon)
+	if data then
+		imgLabel.Image = data.Image
+		imgLabel.ImageRectOffset = data.ImageRectOffset or Vector2.zero
+		imgLabel.ImageRectSize = data.ImageRectSize or Vector2.zero
+		return true
 	end
-	if icon:sub(1, 13) == "rbxassetid://" or icon:sub(1, 11) == "rbxasset://" then
-		return icon
-	end
-	local key = string.lower(icon):gsub("^lucide%-", "")
-	key = IconAliases[key] or key
-	if LucideAssets[key] then
-		return LucideAssets[key]
-	end
-	LoadFullLucidePack()
-	return LucideAssets[key]
+	imgLabel.Image = ""
+	imgLabel.ImageRectOffset = Vector2.zero
+	imgLabel.ImageRectSize = Vector2.zero
+	return false
 end
 
 ManualUI.GetIcon = ResolveIconAsset
+ManualUI.GetIconData = ResolveIconData
+
+function ManualUI.PreloadLucideIcons()
+	LoadFullLucidePack()
+	return LucidePackLoaded
+end
+
+function ManualUI.RegisterIcon(name, asset)
+	local key = NormalizeIconName(name)
+	if key == "" then
+		return false
+	end
+	if type(asset) == "number" then
+		LucideAssets[key] = "rbxassetid://" .. tostring(math.floor(asset))
+		return true
+	elseif type(asset) == "string" and asset ~= "" then
+		LucideAssets[key] = asset
+		return true
+	elseif type(asset) == "table" then
+		local normalized = NormalizeIconData(asset)
+		if normalized then
+			LucideAssets[key] = normalized
+			return true
+		end
+	end
+	return false
+end
+
+function ManualUI.ListIcons()
+	LoadFullLucidePack()
+	local names = {}
+	for k in pairs(LucideAssets) do
+		table.insert(names, k)
+	end
+	table.sort(names)
+	return names
+end
 
 local function ResolveIconColor(icon, customColor, fallback)
 	if typeof(customColor) == "Color3" then
 		return customColor
 	end
 	if type(icon) == "string" and icon ~= "" then
-		local raw = string.lower(icon):gsub("^lucide%-", "")
+		local raw = NormalizeIconName(icon)
 		local mapped = IconColorMap[raw] or IconColorMap[IconAliases[raw] or raw]
 		if mapped then
 			return mapped
@@ -451,16 +672,18 @@ local function CreateIosIconBadge(parent, iconProp, customColor, fallbackColor, 
 	})
 	grad.Parent = bg
 
-	local iconAsset = ResolveIconAsset(iconProp)
+	local iconData = ResolveIconData(iconProp)
 	local visual
-	if iconAsset then
+	if iconData then
 		local img = Instance.new("ImageLabel")
 		img.Name = "Icon"
 		img.Size = UDim2.fromOffset(iconPx, iconPx)
 		img.AnchorPoint = Vector2.new(0.5, 0.5)
 		img.Position = UDim2.fromScale(0.5, 0.5)
 		img.BackgroundTransparency = 1
-		img.Image = iconAsset
+		img.Image = iconData.Image
+		img.ImageRectOffset = iconData.ImageRectOffset or Vector2.zero
+		img.ImageRectSize = iconData.ImageRectSize or Vector2.zero
 		img.ImageColor3 = Color3.fromRGB(255, 255, 255)
 		img.ScaleType = Enum.ScaleType.Fit
 		img.Parent = bg
@@ -986,7 +1209,7 @@ function ManualUI:CreateWindow(props)
 	SearchIcon.Size = UDim2.fromOffset(14, 14)
 	SearchIcon.Position = UDim2.new(0, 12, 0.5, -7)
 	SearchIcon.BackgroundTransparency = 1
-	SearchIcon.Image = ResolveIconAsset("search") or ""
+	ApplyIconToImage(SearchIcon, "search")
 	SearchIcon.ImageColor3 = Theme.SubText
 	SearchIcon.ScaleType = Enum.ScaleType.Fit
 	SearchIcon.Parent = SearchWrap
@@ -1076,7 +1299,7 @@ function ManualUI:CreateWindow(props)
 		ico.AnchorPoint = Vector2.new(0.5, 0.5)
 		ico.Position = UDim2.fromScale(0.5, 0.5)
 		ico.BackgroundTransparency = 1
-		ico.Image = ResolveIconAsset(iconName) or ""
+		ApplyIconToImage(ico, iconName)
 		ico.ImageColor3 = Color3.fromRGB(220, 224, 236)
 		ico.ScaleType = Enum.ScaleType.Fit
 		ico.Parent = btn
@@ -1325,7 +1548,7 @@ function ManualUI:CreateWindow(props)
 		closeIco.AnchorPoint = Vector2.new(0.5, 0.5)
 		closeIco.Position = UDim2.fromScale(0.5, 0.5)
 		closeIco.BackgroundTransparency = 1
-		closeIco.Image = ResolveIconAsset("x") or ""
+		ApplyIconToImage(closeIco, "x")
 		closeIco.ImageColor3 = Theme.SubText
 		closeIco.ImageTransparency = 1
 		closeIco.ScaleType = Enum.ScaleType.Fit
@@ -1766,9 +1989,9 @@ function ManualUI:CreateWindow(props)
 
 		local colPad = Instance.new("UIPadding")
 		colPad.PaddingTop = UDim.new(0, 16)
-		colPad.PaddingBottom = UDim.new(0, 20)
-		colPad.PaddingLeft = UDim.new(0, 20)
-		colPad.PaddingRight = UDim.new(0, 20)
+		colPad.PaddingBottom = UDim.new(0, 16)
+		colPad.PaddingLeft = UDim.new(0, 16)
+		colPad.PaddingRight = UDim.new(0, 16)
 		colPad.Parent = ContentCol
 
 		local colList = Instance.new("UIListLayout")
@@ -1921,36 +2144,6 @@ function ManualUI:CreateWindow(props)
 				return sep
 			end
 
-			local RowIconKeywords = {
-				{ keys = { "auto", "bot" }, icon = "bot", color = Color3.fromRGB(255, 159, 10) },
-				{ keys = { "farm", "wave", "inf" }, icon = "flame", color = Color3.fromRGB(48, 209, 88) },
-				{ keys = { "attack", "combat", "kill", "skill", "unit", "upgrade", "sell", "place" }, icon = "swords", color = Color3.fromRGB(255, 69, 58) },
-				{ keys = { "visual", "esp", "hide", "view" }, icon = "eye", color = Color3.fromRGB(191, 90, 242) },
-				{ keys = { "teleport", "tp", "map", "stage", "world", "story", "act", "chapter", "difficulty" }, icon = "compass", color = Color3.fromRGB(50, 173, 230) },
-				{ keys = { "speed", "walk", "jump", "delay", "rate", "timer" }, icon = "activity", color = Color3.fromRGB(255, 159, 10) },
-				{ keys = { "save", "load", "config", "folder", "export", "preset" }, icon = "folder", color = Color3.fromRGB(94, 92, 230) },
-				{ keys = { "key", "bind", "lock" }, icon = "key", color = Color3.fromRGB(191, 90, 242) },
-				{ keys = { "notify", "alert", "webhook", "ping" }, icon = "bell", color = Color3.fromRGB(255, 69, 58) },
-				{ keys = { "fps", "boost", "perf", "cpu" }, icon = "cpu", color = Color3.fromRGB(255, 159, 10) },
-				{ keys = { "player", "user", "profile", "team" }, icon = "user", color = Color3.fromRGB(48, 209, 88) },
-				{ keys = { "discord", "web", "url", "server", "lobby", "join" }, icon = "globe", color = Color3.fromRGB(88, 101, 242) },
-			}
-
-			local function ResolveRowIcon(eProps, titleText, defaultIcon, defaultColor)
-				if type(eProps.Icon) == "string" and eProps.Icon ~= "" then
-					return eProps.Icon, eProps.IconColor or defaultColor
-				end
-				local lowerTitle = string.lower(tostring(titleText or ""))
-				for _, rule in ipairs(RowIconKeywords) do
-					for _, kw in ipairs(rule.keys) do
-						if string.find(lowerTitle, kw, 1, true) then
-							return rule.icon, eProps.IconColor or rule.color
-						end
-					end
-				end
-				return defaultIcon, eProps.IconColor or defaultColor
-			end
-
 			local function RegisterSearchRow(frame, divider, titleText, descText)
 				local combined = string.lower(tostring(titleText or "") .. " " .. tostring(descText or ""))
 				table.insert(Section.Rows, {
@@ -1990,10 +2183,24 @@ function ManualUI:CreateWindow(props)
 				return box
 			end
 
+			local function MakeRowContent(parent, minHeight)
+				local wrap = Instance.new("Frame")
+				wrap.Size = UDim2.new(1, 0, 0, 0)
+				wrap.AutomaticSize = Enum.AutomaticSize.Y
+				wrap.BackgroundTransparency = 1
+				wrap.Parent = parent
+
+				local constraint = Instance.new("UISizeConstraint")
+				constraint.MinSize = Vector2.new(0, minHeight or 34)
+				constraint.Parent = wrap
+				return wrap
+			end
+
 			local function MakeTitleDesc(parent, titleText, descText, rightReserve, leftOffset)
 				local left = leftOffset or 0
+				local hasDesc = type(descText) == "string" and descText ~= ""
 				local holder = Instance.new("Frame")
-				holder.Position = UDim2.fromOffset(left, 0)
+				holder.Position = UDim2.fromOffset(left, hasDesc and 0 or 8)
 				holder.Size = UDim2.new(1, -(left + (rightReserve or 0)), 0, 0)
 				holder.AutomaticSize = Enum.AutomaticSize.Y
 				holder.BackgroundTransparency = 1
@@ -2044,16 +2251,9 @@ function ManualUI:CreateWindow(props)
 				end
 
 				local box = MakeRowFrame("Toggle_" .. tostring(id), true, nil, eProps.Title or id, eProps.Description)
-				local boxConstraint = Instance.new("UISizeConstraint")
-				boxConstraint.MinSize = Vector2.new(0, 52)
-				boxConstraint.Parent = box
+				local topRow = MakeRowContent(box, 34)
 
-				local rowIcon, rowColor = ResolveRowIcon(eProps, eProps.Title or id, "sliders-horizontal", Color3.fromRGB(48, 209, 88))
-				CreateIosIconBadge(box, rowIcon, rowColor, Color3.fromRGB(48, 209, 88), 28, UDim2.new(0, 0, 0.5, -14), 7, 16)
-
-				local tLbl = MakeTitleDesc(box, eProps.Title or id, eProps.Description, 56, 38)
-				tLbl.Parent.AnchorPoint = Vector2.new(0, 0.5)
-				tLbl.Parent.Position = UDim2.new(0, 38, 0.5, 0)
+				local tLbl = MakeTitleDesc(topRow, eProps.Title or id, eProps.Description, 56, 0)
 
 				local Switch = Instance.new("Frame")
 				Switch.Size = UDim2.fromOffset(44, 22)
@@ -2061,7 +2261,7 @@ function ManualUI:CreateWindow(props)
 				Switch.Position = UDim2.new(1, 0, 0.5, 0)
 				Switch.BackgroundColor3 = Color3.fromRGB(54, 56, 68)
 				Switch.BorderSizePixel = 0
-				Switch.Parent = box
+				Switch.Parent = topRow
 				CreateCorner(Switch, 11)
 
 				local Knob = Instance.new("Frame")
@@ -2076,7 +2276,7 @@ function ManualUI:CreateWindow(props)
 				Hit.Size = UDim2.fromScale(1, 1)
 				Hit.BackgroundTransparency = 1
 				Hit.Text = ""
-				Hit.Parent = box
+				Hit.Parent = topRow
 
 				local listeners = {}
 				local api = {
@@ -2149,9 +2349,7 @@ function ManualUI:CreateWindow(props)
 			function Section:AddButton(eProps)
 				eProps = eProps or {}
 				local box = MakeRowFrame("Button_" .. tostring(eProps.Title or "Btn"), true, nil, eProps.Title or "Button", eProps.Description)
-				local boxConstraint = Instance.new("UISizeConstraint")
-				boxConstraint.MinSize = Vector2.new(0, 52)
-				boxConstraint.Parent = box
+				local topRow = MakeRowContent(box, 34)
 
 				local isAccent = eProps.Accent == true
 				if isAccent then
@@ -2159,17 +2357,7 @@ function ManualUI:CreateWindow(props)
 					box.BackgroundTransparency = 0.91
 				end
 
-				local rowIcon, rowColor = ResolveRowIcon(
-					eProps,
-					eProps.Title or "Button",
-					isAccent and "rocket" or "play",
-					isAccent and Theme.Accent or Color3.fromRGB(10, 132, 255)
-				)
-				CreateIosIconBadge(box, rowIcon, rowColor, Color3.fromRGB(10, 132, 255), 28, UDim2.new(0, 0, 0.5, -14), 7, 16)
-
-				local tLbl = MakeTitleDesc(box, eProps.Title or "Button", eProps.Description, 24, 38)
-				tLbl.Parent.AnchorPoint = Vector2.new(0, 0.5)
-				tLbl.Parent.Position = UDim2.new(0, 38, 0.5, 0)
+				local tLbl = MakeTitleDesc(topRow, eProps.Title or "Button", eProps.Description, 24, 0)
 				if isAccent then
 					tLbl.TextColor3 = Theme.Accent
 				end
@@ -2179,16 +2367,16 @@ function ManualUI:CreateWindow(props)
 				Arrow.AnchorPoint = Vector2.new(1, 0.5)
 				Arrow.Position = UDim2.new(1, 0, 0.5, 0)
 				Arrow.BackgroundTransparency = 1
-				Arrow.Image = ResolveIconAsset("chevron-right") or ""
+				ApplyIconToImage(Arrow, "chevron-right")
 				Arrow.ImageColor3 = isAccent and Theme.Accent or Theme.SubText
 				Arrow.ScaleType = Enum.ScaleType.Fit
-				Arrow.Parent = box
+				Arrow.Parent = topRow
 
 				local Hit = Instance.new("TextButton")
 				Hit.Size = UDim2.fromScale(1, 1)
 				Hit.BackgroundTransparency = 1
 				Hit.Text = ""
-				Hit.Parent = box
+				Hit.Parent = topRow
 
 				local baseBg = isAccent and Theme.Accent or Color3.fromRGB(255, 255, 255)
 				local baseAlpha = isAccent and 0.91 or 1
@@ -2252,23 +2440,10 @@ function ManualUI:CreateWindow(props)
 				il.Padding = UDim.new(0, 8)
 				il.Parent = inner
 
-				local topRow = Instance.new("Frame")
-				topRow.Size = UDim2.new(1, 0, 0, 0)
-				topRow.AutomaticSize = Enum.AutomaticSize.Y
-				topRow.BackgroundTransparency = 1
+				local topRow = MakeRowContent(inner, 34)
 				topRow.LayoutOrder = 1
-				topRow.Parent = inner
 
-				local topConstraint = Instance.new("UISizeConstraint")
-				topConstraint.MinSize = Vector2.new(0, 28)
-				topConstraint.Parent = topRow
-
-				local rowIcon, rowColor = ResolveRowIcon(eProps, eProps.Title or id, "sliders", Color3.fromRGB(255, 159, 10))
-				CreateIosIconBadge(topRow, rowIcon, rowColor, Color3.fromRGB(255, 159, 10), 28, UDim2.new(0, 0, 0.5, -14), 7, 16)
-
-				local tLbl = MakeTitleDesc(topRow, eProps.Title or id, eProps.Description, 64, 38)
-				tLbl.Parent.AnchorPoint = Vector2.new(0, 0.5)
-				tLbl.Parent.Position = UDim2.new(0, 38, 0.5, 0)
+				local tLbl = MakeTitleDesc(topRow, eProps.Title or id, eProps.Description, 64, 0)
 
 				local ValLbl = Instance.new("TextLabel")
 				ValLbl.AutomaticSize = Enum.AutomaticSize.X
@@ -2438,25 +2613,12 @@ function ManualUI:CreateWindow(props)
 				local dropWidth = tonumber(eProps.Width) or 168
 
 				local box = MakeRowFrame("Dropdown_" .. tostring(id), true, nil, eProps.Title or id, eProps.Description)
-				local topRow = Instance.new("Frame")
-				topRow.Size = UDim2.new(1, 0, 0, 0)
-				topRow.AutomaticSize = Enum.AutomaticSize.Y
-				topRow.BackgroundTransparency = 1
-				topRow.Parent = box
+				local topRow = MakeRowContent(box, 34)
 
-				local rowConstraint = Instance.new("UISizeConstraint")
-				rowConstraint.MinSize = Vector2.new(0, 30)
-				rowConstraint.Parent = topRow
-
-				local rowIcon, rowColor = ResolveRowIcon(eProps, eProps.Title or id, "layers", Color3.fromRGB(94, 92, 230))
-				CreateIosIconBadge(topRow, rowIcon, rowColor, Color3.fromRGB(94, 92, 230), 28, UDim2.new(0, 0, 0.5, -14), 7, 16)
-
-				local tLbl = MakeTitleDesc(topRow, eProps.Title or id, eProps.Description, dropWidth + 12, 38)
-				tLbl.Parent.AnchorPoint = Vector2.new(0, 0.5)
-				tLbl.Parent.Position = UDim2.new(0, 38, 0.5, 0)
+				local tLbl = MakeTitleDesc(topRow, eProps.Title or id, eProps.Description, dropWidth + 12, 0)
 
 				local HeaderBtn = Instance.new("TextButton")
-				HeaderBtn.Size = UDim2.fromOffset(dropWidth, 30)
+				HeaderBtn.Size = UDim2.fromOffset(dropWidth, 32)
 				HeaderBtn.AnchorPoint = Vector2.new(1, 0.5)
 				HeaderBtn.Position = UDim2.new(1, 0, 0.5, 0)
 				HeaderBtn.BackgroundColor3 = Color3.fromRGB(32, 33, 42)
@@ -2485,7 +2647,7 @@ function ManualUI:CreateWindow(props)
 				Chevron.AnchorPoint = Vector2.new(1, 0.5)
 				Chevron.Position = UDim2.new(1, -9, 0.5, 0)
 				Chevron.BackgroundTransparency = 1
-				Chevron.Image = ResolveIconAsset("chevron-down") or ""
+				ApplyIconToImage(Chevron, "chevron-down")
 				Chevron.ImageColor3 = Theme.SubText
 				Chevron.ScaleType = Enum.ScaleType.Fit
 				Chevron.Parent = HeaderBtn
@@ -2673,7 +2835,7 @@ function ManualUI:CreateWindow(props)
 						chk.AnchorPoint = Vector2.new(1, 0.5)
 						chk.Position = UDim2.new(1, -9, 0.5, 0)
 						chk.BackgroundTransparency = 1
-						chk.Image = ResolveIconAsset("check") or ""
+						ApplyIconToImage(chk, "check")
 						chk.ImageColor3 = Theme.Accent
 						chk.ScaleType = Enum.ScaleType.Fit
 						chk.Visible = false
@@ -2809,48 +2971,22 @@ function ManualUI:CreateWindow(props)
 					il.Padding = UDim.new(0, 6)
 					il.Parent = inner
 
-					local topRow = Instance.new("Frame")
-					topRow.Size = UDim2.new(1, 0, 0, 0)
-					topRow.AutomaticSize = Enum.AutomaticSize.Y
-					topRow.BackgroundTransparency = 1
+					local topRow = MakeRowContent(inner, 34)
 					topRow.LayoutOrder = 1
-					topRow.Parent = inner
 
-					local topConstraint = Instance.new("UISizeConstraint")
-					topConstraint.MinSize = Vector2.new(0, 28)
-					topConstraint.Parent = topRow
-
-					local rowIcon, rowColor = ResolveRowIcon(eProps, eProps.Title or id, "terminal", Color3.fromRGB(50, 173, 230))
-					CreateIosIconBadge(topRow, rowIcon, rowColor, Color3.fromRGB(50, 173, 230), 28, UDim2.new(0, 0, 0.5, -14), 7, 16)
-
-					tLbl = MakeTitleDesc(topRow, eProps.Title or id, eProps.Description, 0, 38)
-					tLbl.Parent.AnchorPoint = Vector2.new(0, 0.5)
-					tLbl.Parent.Position = UDim2.new(0, 38, 0.5, 0)
+					tLbl = MakeTitleDesc(topRow, eProps.Title or id, eProps.Description, 0, 0)
 
 					InputFrame = Instance.new("Frame")
 					InputFrame.Size = UDim2.new(1, 0, 0, 32)
 					InputFrame.LayoutOrder = 2
 					InputFrame.Parent = inner
 				else
-					local rowWrap = Instance.new("Frame")
-					rowWrap.Size = UDim2.new(1, 0, 0, 0)
-					rowWrap.AutomaticSize = Enum.AutomaticSize.Y
-					rowWrap.BackgroundTransparency = 1
-					rowWrap.Parent = box
+					local rowWrap = MakeRowContent(box, 34)
 
-					local rowConstraint = Instance.new("UISizeConstraint")
-					rowConstraint.MinSize = Vector2.new(0, 30)
-					rowConstraint.Parent = rowWrap
-
-					local rowIcon, rowColor = ResolveRowIcon(eProps, eProps.Title or id, "terminal", Color3.fromRGB(50, 173, 230))
-					CreateIosIconBadge(rowWrap, rowIcon, rowColor, Color3.fromRGB(50, 173, 230), 28, UDim2.new(0, 0, 0.5, -14), 7, 16)
-
-					tLbl = MakeTitleDesc(rowWrap, eProps.Title or id, eProps.Description, inputWidth + 12, 38)
-					tLbl.Parent.AnchorPoint = Vector2.new(0, 0.5)
-					tLbl.Parent.Position = UDim2.new(0, 38, 0.5, 0)
+					tLbl = MakeTitleDesc(rowWrap, eProps.Title or id, eProps.Description, inputWidth + 12, 0)
 
 					InputFrame = Instance.new("Frame")
-					InputFrame.Size = UDim2.fromOffset(inputWidth, 30)
+					InputFrame.Size = UDim2.fromOffset(inputWidth, 32)
 					InputFrame.AnchorPoint = Vector2.new(1, 0.5)
 					InputFrame.Position = UDim2.new(1, 0, 0.5, 0)
 					InputFrame.Parent = rowWrap
@@ -2959,19 +3095,12 @@ function ManualUI:CreateWindow(props)
 				end
 
 				local box = MakeRowFrame("Keybind_" .. tostring(id), true, nil, eProps.Title or id, eProps.Description)
-				local boxConstraint = Instance.new("UISizeConstraint")
-				boxConstraint.MinSize = Vector2.new(0, 52)
-				boxConstraint.Parent = box
+				local topRow = MakeRowContent(box, 34)
 
-				local rowIcon, rowColor = ResolveRowIcon(eProps, eProps.Title or id, "key", Color3.fromRGB(191, 90, 242))
-				CreateIosIconBadge(box, rowIcon, rowColor, Color3.fromRGB(191, 90, 242), 28, UDim2.new(0, 0, 0.5, -14), 7, 16)
-
-				local tLbl = MakeTitleDesc(box, eProps.Title or id, eProps.Description, 78, 38)
-				tLbl.Parent.AnchorPoint = Vector2.new(0, 0.5)
-				tLbl.Parent.Position = UDim2.new(0, 38, 0.5, 0)
+				local tLbl = MakeTitleDesc(topRow, eProps.Title or id, eProps.Description, 78, 0)
 
 				local BindBtn = Instance.new("TextButton")
-				BindBtn.Size = UDim2.fromOffset(68, 28)
+				BindBtn.Size = UDim2.fromOffset(68, 32)
 				BindBtn.AnchorPoint = Vector2.new(1, 0.5)
 				BindBtn.Position = UDim2.new(1, 0, 0.5, 0)
 				BindBtn.BackgroundColor3 = Color3.fromRGB(32, 33, 42)
@@ -2981,7 +3110,7 @@ function ManualUI:CreateWindow(props)
 				BindBtn.TextColor3 = Theme.Text
 				BindBtn.TextSize = 12
 				BindBtn.FontFace = Fonts.Mono
-				BindBtn.Parent = box
+				BindBtn.Parent = topRow
 				CreateCorner(BindBtn, 9)
 				local bStroke = CreateStroke(BindBtn, Color3.fromRGB(66, 69, 86), 1)
 				bStroke.Transparency = 0.48
@@ -3058,13 +3187,10 @@ function ManualUI:CreateWindow(props)
 				eProps = eProps or {}
 				local box = MakeRowFrame("Paragraph", true, nil, eProps.Title or "Info", eProps.Content)
 				local boxConstraint = Instance.new("UISizeConstraint")
-				boxConstraint.MinSize = Vector2.new(0, 52)
+				boxConstraint.MinSize = Vector2.new(0, 58)
 				boxConstraint.Parent = box
 
-				local rowIcon, rowColor = ResolveRowIcon(eProps, eProps.Title or "Info", "info", Color3.fromRGB(118, 118, 128))
-				CreateIosIconBadge(box, rowIcon, rowColor, Color3.fromRGB(118, 118, 128), 28, UDim2.new(0, 0, 0, 0), 7, 16)
-
-				local tLbl, dLbl = MakeTitleDesc(box, eProps.Title or "Info", eProps.Content or "", 0, 38)
+				local tLbl, dLbl = MakeTitleDesc(box, eProps.Title or "Info", eProps.Content or "", 0, 0)
 
 				local api = {}
 				function api:SetTitle(t)
@@ -3086,10 +3212,16 @@ function ManualUI:CreateWindow(props)
 					id = eProps.Id or eProps.Label or ("Stat_" .. tostring(Section.ItemOrder + 1))
 				end
 
+				local rowH = (type(eProps.RowHeight) == "number" and eProps.RowHeight) or 42
+				local iconSize = (type(eProps.IconSize) == "number" and eProps.IconSize) or 28
+				local iconCorner = (type(eProps.IconCorner) == "number" and eProps.IconCorner) or 7
+				local textLeft = iconSize + 10
+				local labelScale = (type(eProps.LabelScale) == "number" and math.clamp(eProps.LabelScale, 0.15, 0.75)) or 0.55
+
 				local sep = AddRowSeparator()
 				local row = Instance.new("Frame")
 				row.Name = "Stat_" .. tostring(id)
-				row.Size = UDim2.new(1, 0, 0, 42)
+				row.Size = UDim2.new(1, 0, 0, rowH)
 				row.BackgroundTransparency = 1
 				row.BorderSizePixel = 0
 				row.LayoutOrder = NextOrder()
@@ -3101,12 +3233,12 @@ function ManualUI:CreateWindow(props)
 				pad.PaddingRight = UDim.new(0, 16)
 				pad.Parent = row
 
-				local rowIcon, rowColor = ResolveRowIcon(eProps, eProps.Label or id, "activity", Color3.fromRGB(255, 55, 95))
-				CreateIosIconBadge(row, rowIcon, rowColor, Color3.fromRGB(255, 55, 95), 28, UDim2.new(0, 0, 0.5, -14), 7, 16)
+				local iconColor = eProps.IconColor or Color3.fromRGB(255, 55, 95)
+				local iconBg = nil
 
 				local Lbl = Instance.new("TextLabel")
-				Lbl.Size = UDim2.new(0.55, -38, 1, 0)
-				Lbl.Position = UDim2.fromOffset(38, 0)
+				Lbl.Size = UDim2.new(labelScale, 0, 1, 0)
+				Lbl.Position = UDim2.fromOffset(0, 0)
 				Lbl.BackgroundTransparency = 1
 				Lbl.Text = tostring(eProps.Label or id)
 				Lbl.TextColor3 = Color3.fromRGB(236, 238, 245)
@@ -3118,7 +3250,7 @@ function ManualUI:CreateWindow(props)
 
 				local isCheckMode = eProps.Checked ~= nil
 				local ValLbl = Instance.new("TextLabel")
-				ValLbl.Size = UDim2.new(0.45, -26, 1, 0)
+				ValLbl.Size = UDim2.new(1 - labelScale, isCheckMode and -26 or -4, 1, 0)
 				ValLbl.AnchorPoint = Vector2.new(1, 0)
 				ValLbl.Position = UDim2.new(1, isCheckMode and -26 or 0, 0, 0)
 				ValLbl.BackgroundTransparency = 1
@@ -3147,13 +3279,33 @@ function ManualUI:CreateWindow(props)
 				Mark.AnchorPoint = Vector2.new(0.5, 0.5)
 				Mark.Position = UDim2.fromScale(0.5, 0.5)
 				Mark.BackgroundTransparency = 1
-				Mark.Image = ResolveIconAsset("check") or ""
+				ApplyIconToImage(Mark, "check")
 				Mark.ImageColor3 = Color3.fromRGB(255, 255, 255)
 				Mark.ScaleType = Enum.ScaleType.Fit
 				Mark.Visible = false
 				Mark.Parent = CheckBox
 
+				local customIcon = nil
 				local api = {}
+
+				local function EnsureStatIconBg()
+					if iconBg and iconBg.Parent then
+						return iconBg
+					end
+					iconBg = Instance.new("Frame")
+					iconBg.Name = "IconBg"
+					iconBg.Size = UDim2.fromOffset(iconSize, iconSize)
+					iconBg.Position = UDim2.new(0, 0, 0.5, -math.floor(iconSize / 2))
+					iconBg.BackgroundColor3 = iconColor
+					iconBg.BackgroundTransparency = 0
+					iconBg.BorderSizePixel = 0
+					iconBg.ClipsDescendants = true
+					iconBg.Parent = row
+					CreateCorner(iconBg, iconCorner)
+					api.IconBg = iconBg
+					return iconBg
+				end
+
 				function api:SetValue(v, color)
 					ValLbl.Text = tostring(v or "")
 					if color then
@@ -3163,6 +3315,7 @@ function ManualUI:CreateWindow(props)
 				function api:SetChecked(b)
 					local on = (b == true)
 					CheckBox.Visible = true
+					ValLbl.Size = UDim2.new(1 - labelScale, -26, 1, 0)
 					ValLbl.Position = UDim2.new(1, -26, 0, 0)
 					CheckBox.BackgroundColor3 = on and Theme.Accent or Color3.fromRGB(34, 36, 46)
 					chkStroke.Color = on and Theme.Accent or Color3.fromRGB(68, 70, 86)
@@ -3171,6 +3324,36 @@ function ManualUI:CreateWindow(props)
 				end
 				function api:SetLabel(t)
 					Lbl.Text = tostring(t or "")
+				end
+				function api:SetIconColor(color)
+					if color then
+						iconColor = color
+						if iconBg then
+							iconBg.BackgroundColor3 = color
+						end
+					end
+				end
+				function api:SetCustomIcon(inst)
+					if customIcon and customIcon.Parent then
+						customIcon:Destroy()
+					end
+					customIcon = inst
+					if inst then
+						local bg = EnsureStatIconBg()
+						bg.Visible = true
+						inst.Parent = bg
+						Lbl.Size = UDim2.new(labelScale, -textLeft, 1, 0)
+						Lbl.Position = UDim2.fromOffset(textLeft, 0)
+					else
+						if iconBg then
+							iconBg.Visible = false
+						end
+						Lbl.Size = UDim2.new(labelScale, 0, 1, 0)
+						Lbl.Position = UDim2.fromOffset(0, 0)
+					end
+				end
+				function api:ClearCustomIcon()
+					api:SetCustomIcon(nil)
 				end
 
 				if isCheckMode then
