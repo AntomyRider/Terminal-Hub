@@ -58,6 +58,24 @@ local function SafeCall(fn, ...)
 	end
 end
 
+local function NormalizeProps(raw)
+	if type(raw) ~= "table" then
+		return {}
+	end
+	local out = {}
+	for k, v in pairs(raw) do
+		if type(k) == "string" then
+			local norm = string.lower(k):gsub("_", "")
+			if out[norm] == nil or k == norm then
+				out[norm] = v
+			end
+		else
+			out[k] = v
+		end
+	end
+	return out
+end
+
 -- ================= FONT SYSTEM (Geist + Geist Mono) =================
 local function EnsureFontFamily(jsonName, familyName, entries)
 	if typeof(writefile) ~= "function" or typeof(isfile) ~= "function" or typeof(getcustomasset) ~= "function" then
@@ -190,6 +208,16 @@ local ThemePresets = {
 	},
 }
 
+local ThemePresetsLower = {}
+for k, v in pairs(ThemePresets) do
+	ThemePresetsLower[string.lower(k)] = v
+end
+
+local BaseDarkKeyMap = {}
+for k in pairs(BaseDark) do
+	BaseDarkKeyMap[string.lower(k)] = k
+end
+
 local function ResolveTheme(themeProp)
 	local resolved = {}
 	for k, v in pairs(BaseDark) do
@@ -197,7 +225,7 @@ local function ResolveTheme(themeProp)
 	end
 
 	if type(themeProp) == "string" then
-		local preset = ThemePresets[themeProp]
+		local preset = ThemePresetsLower[string.lower(themeProp)]
 		if preset then
 			for k, v in pairs(preset) do
 				resolved[k] = v
@@ -205,8 +233,11 @@ local function ResolveTheme(themeProp)
 		end
 	elseif type(themeProp) == "table" then
 		for k, v in pairs(themeProp) do
-			if resolved[k] ~= nil then
-				resolved[k] = v
+			if type(k) == "string" then
+				local canonical = BaseDarkKeyMap[string.lower(k):gsub("_", "")]
+				if canonical then
+					resolved[canonical] = v
+				end
 			end
 		end
 	end
@@ -362,12 +393,13 @@ local function NormalizeIconData(raw)
 	if type(raw) == "string" and raw ~= "" then
 		return { Image = raw }
 	elseif type(raw) == "table" then
-		local img = raw.Image or raw.Url or raw.Asset
+		local p = NormalizeProps(raw)
+		local img = p.image or p.url or p.asset
 		if type(img) == "string" and img ~= "" then
 			return {
 				Image = img,
-				ImageRectOffset = raw.ImageRectOffset,
-				ImageRectSize = raw.ImageRectSize,
+				ImageRectOffset = p.imagerectoffset,
+				ImageRectSize = p.imagerectsize,
 			}
 		end
 	end
@@ -792,17 +824,68 @@ local function DeserializeValue(raw)
 end
 
 -- ================= CREATE WINDOW =================
-function ManualUI:CreateWindow(props)
-	props = props or {}
-	local GuiName = props.GuiName or "ManualUI_Root"
-	local Theme = ResolveTheme(props.Theme)
-	local SidebarWidth = props.SidebarWidth or 215
-	local WindowSize = props.Size or UDim2.fromOffset(760, 540)
-	local MinimizeKey = props.MinimizeKey
-	if MinimizeKey == nil then
-		MinimizeKey = Enum.KeyCode.RightControl
+local function ResolveWindowSize(raw)
+	if typeof(raw) == "UDim2" then
+		return raw
+	elseif typeof(raw) == "Vector2" then
+		return UDim2.fromOffset(raw.X, raw.Y)
+	elseif type(raw) == "table" then
+		local p = NormalizeProps(raw)
+		local w = tonumber(raw[1] or p.x or p.width or p.w) or 760
+		local h = tonumber(raw[2] or p.y or p.height or p.h) or 540
+		return UDim2.fromOffset(w, h)
 	end
-	local ConfigFolder = props.ConfigFolder or "ManualUI_Configs"
+	return UDim2.fromOffset(760, 540)
+end
+
+local KeyCodeAliases = {
+	rctrl = Enum.KeyCode.RightControl,
+	rightctrl = Enum.KeyCode.RightControl,
+	lctrl = Enum.KeyCode.LeftControl,
+	leftctrl = Enum.KeyCode.LeftControl,
+	rshift = Enum.KeyCode.RightShift,
+	lshift = Enum.KeyCode.LeftShift,
+	ralt = Enum.KeyCode.RightAlt,
+	lalt = Enum.KeyCode.LeftAlt,
+	esc = Enum.KeyCode.Escape,
+	del = Enum.KeyCode.Delete,
+	ins = Enum.KeyCode.Insert,
+}
+
+local function ResolveKeyCode(raw, fallback)
+	if raw == false then
+		return false
+	elseif raw == nil then
+		return fallback
+	elseif typeof(raw) == "EnumItem" and raw.EnumType == Enum.KeyCode then
+		return raw
+	elseif type(raw) == "string" then
+		local direct = Enum.KeyCode[raw]
+		if direct then
+			return direct
+		end
+		local cleaned = string.lower(raw):gsub("[%s_%-]+", "")
+		if KeyCodeAliases[cleaned] then
+			return KeyCodeAliases[cleaned]
+		end
+		for _, item in ipairs(Enum.KeyCode:GetEnumItems()) do
+			if string.lower(item.Name) == cleaned then
+				return item
+			end
+		end
+	end
+	return fallback
+end
+
+function ManualUI:CreateWindow(props)
+	local p = NormalizeProps(props)
+	local GuiName = tostring(p.guiname or "ManualUI_Root")
+	local Theme = ResolveTheme(p.theme)
+	local SidebarWidth = tonumber(p.sidebarwidth) or 215
+	local WindowSize = ResolveWindowSize(p.size)
+	local MinimizeKey = ResolveKeyCode(p.minimizekey, Enum.KeyCode.RightControl)
+	local ConfigFolder = tostring(p.configfolder or "ManualUI_Configs")
+	local WindowTitle = tostring(p.title or "ManualUI")
 
 	-- Cleanup any previous instance (for reload / re-execution)
 	local env = SafeGetEnv()
@@ -837,7 +920,7 @@ function ManualUI:CreateWindow(props)
 	ScreenGui.ResetOnSpawn = false
 	ScreenGui.IgnoreGuiInset = true
 	ScreenGui.AutoLocalize = false
-	ScreenGui.DisplayOrder = props.DisplayOrder or 999990
+	ScreenGui.DisplayOrder = tonumber(p.displayorder) or 999990
 	ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	ScreenGui.Parent = GetGuiParent()
 
@@ -883,7 +966,7 @@ function ManualUI:CreateWindow(props)
 	PillLbl.Size = UDim2.new(1, -30, 1, 0)
 	PillLbl.Position = UDim2.fromOffset(26, 0)
 	PillLbl.BackgroundTransparency = 1
-	PillLbl.Text = tostring(props.Title or "ManualUI")
+	PillLbl.Text = WindowTitle
 	PillLbl.TextColor3 = Theme.Text
 	PillLbl.TextSize = 12
 	PillLbl.FontFace = Fonts.SemiBold
@@ -997,9 +1080,8 @@ function ManualUI:CreateWindow(props)
 	SidebarRightBorder.BorderSizePixel = 0
 	SidebarRightBorder.Parent = Sidebar
 
-	-- Sidebar Brand Header (Hardcoded UI Logo: Icon | Name / Discord)
+	-- Sidebar Brand Header (Icon | Title / SubTitle)
 	local BRAND_ICON_ID = "135864740534728"
-	local BRAND_NAME = "Terminal Hub"
 	local BRAND_DISCORD = "discord.gg/rS4Sj9btBY"
 
 	local BrandHeight = 60
@@ -1015,8 +1097,6 @@ function ManualUI:CreateWindow(props)
 	BrandBottomBorder.BackgroundColor3 = Theme.SoftBorder
 	BrandBottomBorder.BorderSizePixel = 0
 	BrandBottomBorder.Parent = BrandHeader
-
-	local resolvedBrandIcon = "rbxthumb://type=Asset&id=" .. BRAND_ICON_ID .. "&w=150&h=150"
 
 	local BrandLogoFrame = Instance.new("Frame")
 	BrandLogoFrame.Name = "BrandLogo"
@@ -1035,17 +1115,27 @@ function ManualUI:CreateWindow(props)
 	BrandIconImg.Size = UDim2.fromScale(1, 1)
 	BrandIconImg.BackgroundTransparency = 1
 	BrandIconImg.BorderSizePixel = 0
-	BrandIconImg.Image = resolvedBrandIcon
 	BrandIconImg.ScaleType = Enum.ScaleType.Fit
 	BrandIconImg.Parent = BrandLogoFrame
-	CreateCorner(BrandIconImg, 10)
+	local BrandIconCorner = CreateCorner(BrandIconImg, 10)
+
+	local BrandIconTxt = Instance.new("TextLabel")
+	BrandIconTxt.Name = "BrandIconText"
+	BrandIconTxt.Size = UDim2.fromScale(1, 1)
+	BrandIconTxt.BackgroundTransparency = 1
+	BrandIconTxt.Text = ""
+	BrandIconTxt.TextColor3 = Color3.fromRGB(255, 255, 255)
+	BrandIconTxt.TextSize = 18
+	BrandIconTxt.FontFace = Fonts.SemiBold
+	BrandIconTxt.Visible = false
+	BrandIconTxt.Parent = BrandLogoFrame
 
 	local TitleLabel = Instance.new("TextLabel")
 	TitleLabel.Name = "Title"
 	TitleLabel.Size = UDim2.new(1, -64, 0, 18)
 	TitleLabel.Position = UDim2.fromOffset(56, 13)
 	TitleLabel.BackgroundTransparency = 1
-	TitleLabel.Text = BRAND_NAME
+	TitleLabel.Text = WindowTitle
 	TitleLabel.TextColor3 = Theme.Text
 	TitleLabel.TextSize = 14
 	TitleLabel.FontFace = Fonts.SemiBold
@@ -1053,19 +1143,112 @@ function ManualUI:CreateWindow(props)
 	TitleLabel.TextTruncate = Enum.TextTruncate.AtEnd
 	TitleLabel.Parent = BrandHeader
 
+	local rawSub = if p.subtitle ~= nil then p.subtitle elseif p.sub ~= nil then p.sub elseif p.discord ~= nil then p.discord else BRAND_DISCORD
+	local initSubText = (rawSub == false) and "" or tostring(rawSub)
+
 	local SubLabel = Instance.new("TextButton")
 	SubLabel.Name = "SubLabel"
 	SubLabel.Size = UDim2.new(1, -64, 0, 14)
 	SubLabel.Position = UDim2.fromOffset(56, 33)
 	SubLabel.BackgroundTransparency = 1
 	SubLabel.AutoButtonColor = false
-	SubLabel.Text = BRAND_DISCORD
+	SubLabel.Text = initSubText
 	SubLabel.TextColor3 = Theme.SubText
 	SubLabel.TextSize = 10
 	SubLabel.FontFace = Fonts.Mono
 	SubLabel.TextXAlignment = Enum.TextXAlignment.Left
 	SubLabel.TextTruncate = Enum.TextTruncate.AtEnd
 	SubLabel.Parent = BrandHeader
+
+	local function UpdateBrandLayout()
+		local hasIcon = BrandLogoFrame.Visible
+		local hasSub = SubLabel.Text ~= ""
+		local textX = hasIcon and 56 or 14
+		local widthOff = hasIcon and -64 or -24
+		TitleLabel.Size = UDim2.new(1, widthOff, 0, 18)
+		TitleLabel.Position = UDim2.fromOffset(textX, hasSub and 13 or 21)
+		SubLabel.Size = UDim2.new(1, widthOff, 0, 14)
+		SubLabel.Position = UDim2.fromOffset(textX, 33)
+		SubLabel.Visible = hasSub
+	end
+
+	local function ApplyBrandIcon(iconProp, iconColorProp)
+		if iconProp == false or iconProp == "" then
+			BrandLogoFrame.Visible = false
+			UpdateBrandLayout()
+			return
+		end
+
+		BrandLogoFrame.Visible = true
+		local customBg = typeof(iconColorProp) == "Color3" and iconColorProp or nil
+
+		local function SetFullBleedImage(imgStr, rectOffset, rectSize)
+			BrandIconTxt.Visible = false
+			BrandIconImg.Visible = true
+			BrandIconImg.AnchorPoint = Vector2.new(0, 0)
+			BrandIconImg.Position = UDim2.fromScale(0, 0)
+			BrandIconImg.Size = UDim2.fromScale(1, 1)
+			BrandIconImg.Image = imgStr
+			BrandIconImg.ImageRectOffset = rectOffset or Vector2.zero
+			BrandIconImg.ImageRectSize = rectSize or Vector2.zero
+			BrandIconImg.ImageColor3 = Color3.fromRGB(255, 255, 255)
+			BrandIconCorner.CornerRadius = UDim.new(0, 10)
+			BrandLogoFrame.BackgroundColor3 = customBg or Color3.fromRGB(24, 26, 34)
+		end
+
+		if iconProp == nil then
+			SetFullBleedImage("rbxthumb://type=Asset&id=" .. BRAND_ICON_ID .. "&w=150&h=150")
+			UpdateBrandLayout()
+			return
+		end
+
+		if type(iconProp) == "number" then
+			SetFullBleedImage("rbxthumb://type=Asset&id=" .. tostring(math.floor(iconProp)) .. "&w=150&h=150")
+			UpdateBrandLayout()
+			return
+		end
+
+		if type(iconProp) == "string" then
+			local trimmed = iconProp:gsub("^%s+", ""):gsub("%s+$", "")
+			local lowerTrim = string.lower(trimmed)
+			if trimmed:match("^%d+$") then
+				SetFullBleedImage("rbxthumb://type=Asset&id=" .. trimmed .. "&w=150&h=150")
+				UpdateBrandLayout()
+				return
+			elseif lowerTrim:sub(1, 13) == "rbxassetid://"
+				or lowerTrim:sub(1, 11) == "rbxthumb://"
+				or lowerTrim:sub(1, 11) == "rbxasset://"
+				or lowerTrim:sub(1, 7) == "http://"
+				or lowerTrim:sub(1, 8) == "https://" then
+				SetFullBleedImage(trimmed)
+				UpdateBrandLayout()
+				return
+			end
+		end
+
+		local iconData = ResolveIconData(iconProp)
+		if iconData then
+			BrandIconTxt.Visible = false
+			BrandIconImg.Visible = true
+			BrandIconImg.AnchorPoint = Vector2.new(0.5, 0.5)
+			BrandIconImg.Position = UDim2.fromScale(0.5, 0.5)
+			BrandIconImg.Size = UDim2.fromOffset(20, 20)
+			BrandIconImg.Image = iconData.Image
+			BrandIconImg.ImageRectOffset = iconData.ImageRectOffset or Vector2.zero
+			BrandIconImg.ImageRectSize = iconData.ImageRectSize or Vector2.zero
+			BrandIconImg.ImageColor3 = Color3.fromRGB(255, 255, 255)
+			BrandIconCorner.CornerRadius = UDim.new(0, 0)
+			BrandLogoFrame.BackgroundColor3 = ResolveIconColor(iconProp, customBg, Theme.Accent)
+		else
+			BrandIconImg.Visible = false
+			BrandIconTxt.Visible = true
+			BrandIconTxt.Text = tostring(iconProp)
+			BrandLogoFrame.BackgroundColor3 = customBg or Theme.Accent
+		end
+		UpdateBrandLayout()
+	end
+
+	ApplyBrandIcon(p.icon, p.iconcolor)
 
 	local FooterHeight = 54
 	local TabScroll = Instance.new("ScrollingFrame")
@@ -1106,7 +1289,7 @@ function ManualUI:CreateWindow(props)
 	FooterTopBorder.BorderSizePixel = 0
 	FooterTopBorder.Parent = Footer
 
-	local FooterUserId = tonumber(props.FooterUserId) or (LocalPlayer and LocalPlayer.UserId) or 0
+	local FooterUserId = tonumber(p.footeruserid) or (LocalPlayer and LocalPlayer.UserId) or 0
 
 	local AvatarFrame = Instance.new("Frame")
 	AvatarFrame.Name = "AvatarFrame"
@@ -1149,7 +1332,7 @@ function ManualUI:CreateWindow(props)
 	FooterTitle.Size = UDim2.new(1, -58, 0, 17)
 	FooterTitle.Position = UDim2.fromOffset(50, 10)
 	FooterTitle.BackgroundTransparency = 1
-	FooterTitle.Text = tostring(props.FooterTitle or (LocalPlayer and LocalPlayer.Name) or "Client")
+	FooterTitle.Text = tostring(p.footertitle or (LocalPlayer and LocalPlayer.Name) or "Client")
 	FooterTitle.TextColor3 = Theme.Text
 	FooterTitle.TextSize = 12
 	FooterTitle.FontFace = Fonts.Medium
@@ -1161,7 +1344,7 @@ function ManualUI:CreateWindow(props)
 	FooterSub.Size = UDim2.new(1, -58, 0, 14)
 	FooterSub.Position = UDim2.fromOffset(50, 29)
 	FooterSub.BackgroundTransparency = 1
-	FooterSub.Text = tostring(props.FooterSub or (FooterUserId > 0 and tostring(FooterUserId) or "-"))
+	FooterSub.Text = tostring(p.footersub or (FooterUserId > 0 and tostring(FooterUserId) or "-"))
 	FooterSub.TextColor3 = Theme.SubText
 	FooterSub.TextSize = 11
 	FooterSub.FontFace = Fonts.Mono
@@ -1383,7 +1566,18 @@ function ManualUI:CreateWindow(props)
 	end
 
 	function Window:SetTitle(title)
-		PillLbl.Text = tostring(title or "ManualUI")
+		local txt = tostring(title or "ManualUI")
+		TitleLabel.Text = txt
+		PillLbl.Text = txt
+	end
+
+	function Window:SetIcon(icon, iconColor)
+		ApplyBrandIcon(icon, iconColor)
+	end
+
+	function Window:SetSubTitle(sub)
+		SubLabel.Text = (sub == false or sub == nil) and "" or tostring(sub)
+		UpdateBrandLayout()
 	end
 
 	function Window:SetFooter(title, sub, userId)
@@ -1403,10 +1597,10 @@ function ManualUI:CreateWindow(props)
 		if Destroyed then
 			return
 		end
-		nProps = nProps or {}
+		local np = NormalizeProps(nProps)
 		NotifyOrder += 1
-		local duration = tonumber(nProps.Duration) or 3.5
-		local nType = string.lower(tostring(nProps.Type or "info"))
+		local duration = tonumber(np.duration) or 3.5
+		local nType = string.lower(tostring(np.type or "info"))
 
 		local statusColor = Theme.Accent
 		local defaultIcon = "bell"
@@ -1421,9 +1615,9 @@ function ManualUI:CreateWindow(props)
 			defaultIcon = "info"
 		end
 
-		local iconName = nProps.Icon or defaultIcon
-		local badgeColor = nProps.Color or statusColor
-		local contentText = tostring(nProps.Content or "")
+		local iconName = np.icon or defaultIcon
+		local badgeColor = np.color or statusColor
+		local contentText = tostring(np.content or "")
 
 		local card = Instance.new("Frame")
 		card.Name = "Toast"
@@ -1503,7 +1697,7 @@ function ManualUI:CreateWindow(props)
 		local nTitle = Instance.new("TextLabel")
 		nTitle.Size = UDim2.new(1, 0, 0, 18)
 		nTitle.BackgroundTransparency = 1
-		nTitle.Text = tostring(nProps.Title or "Notification")
+		nTitle.Text = tostring(np.title or "Notification")
 		nTitle.TextColor3 = Color3.fromRGB(240, 242, 248)
 		nTitle.TextTransparency = 1
 		nTitle.TextSize = 14
@@ -1879,8 +2073,8 @@ function ManualUI:CreateWindow(props)
 		if type(cProps) == "string" then
 			cProps = { Title = cProps }
 		end
-		cProps = cProps or {}
-		local catTitle = tostring(cProps.Title or "Category")
+		local cp = NormalizeProps(cProps)
+		local catTitle = tostring(cp.title or "Category")
 		CurrentCategory = catTitle
 
 		local isFirst = (TabOrder == 0)
@@ -1909,13 +2103,13 @@ function ManualUI:CreateWindow(props)
 	end
 
 	function Window:AddTab(tProps)
-		tProps = tProps or {}
-		if type(tProps.Category) == "string" and tProps.Category ~= "" and tProps.Category ~= CurrentCategory then
-			self:AddCategory(tProps.Category)
+		local tp = NormalizeProps(tProps)
+		if type(tp.category) == "string" and tp.category ~= "" and tp.category ~= CurrentCategory then
+			self:AddCategory(tp.category)
 		end
 		TabOrder += 1
-		local title = tostring(tProps.Title or ("Tab " .. TabOrder))
-		local desc = tostring(tProps.Description or "")
+		local title = tostring(tp.title or ("Tab " .. TabOrder))
+		local desc = tostring(tp.description or "")
 
 		-- Sidebar Tab Button
 		local Btn = Instance.new("TextButton")
@@ -1934,8 +2128,8 @@ function ManualUI:CreateWindow(props)
 
 		local IconBg, IconVisual = CreateIosIconBadge(
 			Btn,
-			tProps.Icon,
-			tProps.IconColor,
+			tp.icon,
+			tp.iconcolor,
 			Theme.Accent,
 			28,
 			UDim2.new(0, 8, 0.5, -14),
@@ -2002,7 +2196,7 @@ function ManualUI:CreateWindow(props)
 		local Tab = {
 			Title = title,
 			Description = desc,
-			Icon = tProps.Icon,
+			Icon = tp.icon,
 			Button = Btn,
 			ButtonStroke = BtnStroke,
 			IconBg = IconBg,
@@ -2034,9 +2228,9 @@ function ManualUI:CreateWindow(props)
 			if type(sProps) == "string" then
 				sProps = { Title = sProps }
 			end
-			sProps = sProps or {}
-			local secTitle = tostring(sProps.Title or "Section")
-			local secDesc = type(sProps.Description) == "string" and sProps.Description or ""
+			local sp = NormalizeProps(sProps)
+			local secTitle = tostring(sp.title or "Section")
+			local secDesc = type(sp.description) == "string" and sp.description or ""
 
 			self.SectionCount += 1
 			local order = self.SectionCount
@@ -2244,16 +2438,20 @@ function ManualUI:CreateWindow(props)
 
 			-- ---- 1. TOGGLE ----
 			function Section:AddToggle(id, eProps)
-				eProps = eProps or {}
 				if type(id) == "table" then
 					eProps = id
-					id = eProps.Id or eProps.Title or ("Toggle_" .. tostring(Section.ItemOrder + 1))
+					id = nil
+				end
+				local ep = NormalizeProps(eProps)
+				if id == nil then
+					id = ep.id or ep.title or ("Toggle_" .. tostring(Section.ItemOrder + 1))
 				end
 
-				local box = MakeRowFrame("Toggle_" .. tostring(id), true, nil, eProps.Title or id, eProps.Description)
+				local rowTitle = ep.title or id
+				local box = MakeRowFrame("Toggle_" .. tostring(id), true, nil, rowTitle, ep.description)
 				local topRow = MakeRowContent(box, 34)
 
-				local tLbl = MakeTitleDesc(topRow, eProps.Title or id, eProps.Description, 56, 0)
+				local tLbl = MakeTitleDesc(topRow, rowTitle, ep.description, 56, 0)
 
 				local Switch = Instance.new("Frame")
 				Switch.Size = UDim2.fromOffset(44, 22)
@@ -2280,10 +2478,10 @@ function ManualUI:CreateWindow(props)
 
 				local listeners = {}
 				local api = {
-					Value = eProps.Default == true,
+					Value = ep.default == true,
 				}
-				if type(eProps.Callback) == "function" then
-					table.insert(listeners, eProps.Callback)
+				if type(ep.callback) == "function" then
+					table.insert(listeners, ep.callback)
 				end
 
 				local function RenderToggle(val, instant)
@@ -2347,17 +2545,18 @@ function ManualUI:CreateWindow(props)
 
 			-- ---- 2. BUTTON ----
 			function Section:AddButton(eProps)
-				eProps = eProps or {}
-				local box = MakeRowFrame("Button_" .. tostring(eProps.Title or "Btn"), true, nil, eProps.Title or "Button", eProps.Description)
+				local ep = NormalizeProps(eProps)
+				local btnTitle = ep.title or "Button"
+				local box = MakeRowFrame("Button_" .. tostring(btnTitle), true, nil, btnTitle, ep.description)
 				local topRow = MakeRowContent(box, 34)
 
-				local isAccent = eProps.Accent == true
+				local isAccent = ep.accent == true
 				if isAccent then
 					box.BackgroundColor3 = Theme.Accent
 					box.BackgroundTransparency = 0.91
 				end
 
-				local tLbl = MakeTitleDesc(topRow, eProps.Title or "Button", eProps.Description, 24, 0)
+				local tLbl = MakeTitleDesc(topRow, btnTitle, ep.description, 24, 0)
 				if isAccent then
 					tLbl.TextColor3 = Theme.Accent
 				end
@@ -2386,7 +2585,7 @@ function ManualUI:CreateWindow(props)
 
 				local api = {}
 				function api:Fire()
-					SafeCall(eProps.Callback)
+					SafeCall(ep.callback)
 				end
 				function api:SetTitle(t)
 					tLbl.Text = tostring(t)
@@ -2413,22 +2612,26 @@ function ManualUI:CreateWindow(props)
 
 			-- ---- 3. SLIDER ----
 			function Section:AddSlider(id, eProps)
-				eProps = eProps or {}
 				if type(id) == "table" then
 					eProps = id
-					id = eProps.Id or eProps.Title or ("Slider_" .. tostring(Section.ItemOrder + 1))
+					id = nil
+				end
+				local ep = NormalizeProps(eProps)
+				if id == nil then
+					id = ep.id or ep.title or ("Slider_" .. tostring(Section.ItemOrder + 1))
 				end
 
-				local minVal = tonumber(eProps.Min) or 0
-				local maxVal = tonumber(eProps.Max) or 100
+				local minVal = tonumber(ep.min) or 0
+				local maxVal = tonumber(ep.max) or 100
 				if maxVal <= minVal then
 					maxVal = minVal + 1
 				end
-				local rounding = tonumber(eProps.Rounding) or 0
-				local suffix = tostring(eProps.Suffix or "")
-				local defVal = math.clamp(tonumber(eProps.Default) or minVal, minVal, maxVal)
+				local rounding = tonumber(ep.rounding) or 0
+				local suffix = tostring(ep.suffix or "")
+				local defVal = math.clamp(tonumber(ep.default) or minVal, minVal, maxVal)
 
-				local box = MakeRowFrame("Slider_" .. tostring(id), true, nil, eProps.Title or id, eProps.Description)
+				local rowTitle = ep.title or id
+				local box = MakeRowFrame("Slider_" .. tostring(id), true, nil, rowTitle, ep.description)
 				local inner = Instance.new("Frame")
 				inner.Size = UDim2.new(1, 0, 0, 0)
 				inner.AutomaticSize = Enum.AutomaticSize.Y
@@ -2443,7 +2646,7 @@ function ManualUI:CreateWindow(props)
 				local topRow = MakeRowContent(inner, 34)
 				topRow.LayoutOrder = 1
 
-				local tLbl = MakeTitleDesc(topRow, eProps.Title or id, eProps.Description, 64, 0)
+				local tLbl = MakeTitleDesc(topRow, rowTitle, ep.description, 64, 0)
 
 				local ValLbl = Instance.new("TextLabel")
 				ValLbl.AutomaticSize = Enum.AutomaticSize.X
@@ -2494,8 +2697,8 @@ function ManualUI:CreateWindow(props)
 				knobStroke.Transparency = 0.78
 
 				local listeners = {}
-				if type(eProps.Callback) == "function" then
-					table.insert(listeners, eProps.Callback)
+				if type(ep.callback) == "function" then
+					table.insert(listeners, ep.callback)
 				end
 
 				local function RoundVal(n)
@@ -2601,21 +2804,25 @@ function ManualUI:CreateWindow(props)
 
 			-- ---- 4. DROPDOWN (Floating Overlay Popover, Single & Multi) ----
 			function Section:AddDropdown(id, eProps)
-				eProps = eProps or {}
 				if type(id) == "table" then
 					eProps = id
-					id = eProps.Id or eProps.Title or ("Dropdown_" .. tostring(Section.ItemOrder + 1))
+					id = nil
+				end
+				local ep = NormalizeProps(eProps)
+				if id == nil then
+					id = ep.id or ep.title or ("Dropdown_" .. tostring(Section.ItemOrder + 1))
 				end
 
-				local isMulti = eProps.Multi == true
-				local allowNull = eProps.AllowNull == true
-				local values = type(eProps.Values) == "table" and eProps.Values or {}
-				local dropWidth = tonumber(eProps.Width) or 168
+				local isMulti = ep.multi == true
+				local allowNull = ep.allownull == true
+				local values = type(ep.values) == "table" and ep.values or {}
+				local dropWidth = tonumber(ep.width) or 168
 
-				local box = MakeRowFrame("Dropdown_" .. tostring(id), true, nil, eProps.Title or id, eProps.Description)
+				local rowTitle = ep.title or id
+				local box = MakeRowFrame("Dropdown_" .. tostring(id), true, nil, rowTitle, ep.description)
 				local topRow = MakeRowContent(box, 34)
 
-				local tLbl = MakeTitleDesc(topRow, eProps.Title or id, eProps.Description, dropWidth + 12, 0)
+				local tLbl = MakeTitleDesc(topRow, rowTitle, ep.description, dropWidth + 12, 0)
 
 				local HeaderBtn = Instance.new("TextButton")
 				HeaderBtn.Size = UDim2.fromOffset(dropWidth, 32)
@@ -2688,17 +2895,17 @@ function ManualUI:CreateWindow(props)
 				optLayout.Parent = OptScroll
 
 				local listeners = {}
-				if type(eProps.Callback) == "function" then
-					table.insert(listeners, eProps.Callback)
+				if type(ep.callback) == "function" then
+					table.insert(listeners, ep.callback)
 				end
 
 				local api = {
-					Value = isMulti and {} or eProps.Default,
+					Value = isMulti and {} or ep.default,
 					Multi = isMulti,
 					Values = values,
 				}
-				if isMulti and type(eProps.Default) == "table" then
-					for k, v in pairs(eProps.Default) do
+				if isMulti and type(ep.default) == "table" then
+					for k, v in pairs(ep.default) do
 						if type(k) == "number" then
 							api.Value[tostring(v)] = true
 						elseif v == true then
@@ -2944,18 +3151,22 @@ function ManualUI:CreateWindow(props)
 
 			-- ---- 5. INPUT ----
 			function Section:AddInput(id, eProps)
-				eProps = eProps or {}
 				if type(id) == "table" then
 					eProps = id
-					id = eProps.Id or eProps.Title or ("Input_" .. tostring(Section.ItemOrder + 1))
+					id = nil
+				end
+				local ep = NormalizeProps(eProps)
+				if id == nil then
+					id = ep.id or ep.title or ("Input_" .. tostring(Section.ItemOrder + 1))
 				end
 
-				local numeric = eProps.Numeric == true
-				local finishedOnly = eProps.Finished == true
-				local isFullWidth = eProps.FullWidth == true
-				local inputWidth = tonumber(eProps.Width) or 168
+				local numeric = ep.numeric == true
+				local finishedOnly = ep.finished == true
+				local isFullWidth = ep.fullwidth == true
+				local inputWidth = tonumber(ep.width) or 168
 
-				local box = MakeRowFrame("Input_" .. tostring(id), true, nil, eProps.Title or id, eProps.Description)
+				local rowTitle = ep.title or id
+				local box = MakeRowFrame("Input_" .. tostring(id), true, nil, rowTitle, ep.description)
 				local tLbl
 				local InputFrame
 
@@ -2974,7 +3185,7 @@ function ManualUI:CreateWindow(props)
 					local topRow = MakeRowContent(inner, 34)
 					topRow.LayoutOrder = 1
 
-					tLbl = MakeTitleDesc(topRow, eProps.Title or id, eProps.Description, 0, 0)
+					tLbl = MakeTitleDesc(topRow, rowTitle, ep.description, 0, 0)
 
 					InputFrame = Instance.new("Frame")
 					InputFrame.Size = UDim2.new(1, 0, 0, 32)
@@ -2983,7 +3194,7 @@ function ManualUI:CreateWindow(props)
 				else
 					local rowWrap = MakeRowContent(box, 34)
 
-					tLbl = MakeTitleDesc(rowWrap, eProps.Title or id, eProps.Description, inputWidth + 12, 0)
+					tLbl = MakeTitleDesc(rowWrap, rowTitle, ep.description, inputWidth + 12, 0)
 
 					InputFrame = Instance.new("Frame")
 					InputFrame.Size = UDim2.fromOffset(inputWidth, 32)
@@ -3003,8 +3214,8 @@ function ManualUI:CreateWindow(props)
 				TextBox.Position = UDim2.fromOffset(10, 0)
 				TextBox.BackgroundTransparency = 1
 				TextBox.ClearTextOnFocus = false
-				TextBox.Text = tostring(eProps.Default or "")
-				TextBox.PlaceholderText = tostring(eProps.Placeholder or "Type here...")
+				TextBox.Text = tostring(ep.default or "")
+				TextBox.PlaceholderText = tostring(ep.placeholder or "Type here...")
 				TextBox.PlaceholderColor3 = Theme.SubText
 				TextBox.TextColor3 = Theme.Text
 				TextBox.TextSize = 13
@@ -3013,8 +3224,8 @@ function ManualUI:CreateWindow(props)
 				TextBox.Parent = InputFrame
 
 				local listeners = {}
-				if type(eProps.Callback) == "function" then
-					table.insert(listeners, eProps.Callback)
+				if type(ep.callback) == "function" then
+					table.insert(listeners, ep.callback)
 				end
 
 				local api = {
@@ -3088,16 +3299,25 @@ function ManualUI:CreateWindow(props)
 
 			-- ---- 6. KEYBIND ----
 			function Section:AddKeybind(id, eProps)
-				eProps = eProps or {}
 				if type(id) == "table" then
 					eProps = id
-					id = eProps.Id or eProps.Title or ("Keybind_" .. tostring(Section.ItemOrder + 1))
+					id = nil
+				end
+				local ep = NormalizeProps(eProps)
+				if id == nil then
+					id = ep.id or ep.title or ("Keybind_" .. tostring(Section.ItemOrder + 1))
 				end
 
-				local box = MakeRowFrame("Keybind_" .. tostring(id), true, nil, eProps.Title or id, eProps.Description)
+				local defaultKey = ResolveKeyCode(ep.default, nil)
+				if defaultKey == false then
+					defaultKey = nil
+				end
+
+				local rowTitle = ep.title or id
+				local box = MakeRowFrame("Keybind_" .. tostring(id), true, nil, rowTitle, ep.description)
 				local topRow = MakeRowContent(box, 34)
 
-				local tLbl = MakeTitleDesc(topRow, eProps.Title or id, eProps.Description, 78, 0)
+				local tLbl = MakeTitleDesc(topRow, rowTitle, ep.description, 78, 0)
 
 				local BindBtn = Instance.new("TextButton")
 				BindBtn.Size = UDim2.fromOffset(68, 32)
@@ -3106,7 +3326,7 @@ function ManualUI:CreateWindow(props)
 				BindBtn.BackgroundColor3 = Color3.fromRGB(32, 33, 42)
 				BindBtn.BorderSizePixel = 0
 				BindBtn.AutoButtonColor = false
-				BindBtn.Text = KeyCodeName(eProps.Default)
+				BindBtn.Text = KeyCodeName(defaultKey)
 				BindBtn.TextColor3 = Theme.Text
 				BindBtn.TextSize = 12
 				BindBtn.FontFace = Fonts.Mono
@@ -3116,12 +3336,12 @@ function ManualUI:CreateWindow(props)
 				bStroke.Transparency = 0.48
 
 				local changeListeners = {}
-				if type(eProps.ChangedCallback) == "function" then
-					table.insert(changeListeners, eProps.ChangedCallback)
+				if type(ep.changedcallback) == "function" then
+					table.insert(changeListeners, ep.changedcallback)
 				end
 
 				local api = {
-					Value = eProps.Default,
+					Value = defaultKey,
 				}
 				local listening = false
 
@@ -3174,7 +3394,7 @@ function ManualUI:CreateWindow(props)
 						return
 					end
 					if not gameProcessed and api.Value and input.KeyCode == api.Value then
-						SafeCall(eProps.Callback, api.Value)
+						SafeCall(ep.callback, api.Value)
 					end
 				end))
 
@@ -3184,13 +3404,15 @@ function ManualUI:CreateWindow(props)
 
 			-- ---- 7. PARAGRAPH ----
 			function Section:AddParagraph(eProps)
-				eProps = eProps or {}
-				local box = MakeRowFrame("Paragraph", true, nil, eProps.Title or "Info", eProps.Content)
+				local ep = NormalizeProps(eProps)
+				local pTitle = ep.title or "Info"
+				local pContent = ep.content or ""
+				local box = MakeRowFrame("Paragraph", true, nil, pTitle, pContent)
 				local boxConstraint = Instance.new("UISizeConstraint")
 				boxConstraint.MinSize = Vector2.new(0, 58)
 				boxConstraint.Parent = box
 
-				local tLbl, dLbl = MakeTitleDesc(box, eProps.Title or "Info", eProps.Content or "", 0, 0)
+				local tLbl, dLbl = MakeTitleDesc(box, pTitle, pContent, 0, 0)
 
 				local api = {}
 				function api:SetTitle(t)
@@ -3206,18 +3428,22 @@ function ManualUI:CreateWindow(props)
 
 			-- ---- 8. STAT ROW (Key / Value or Checkmark) ----
 			function Section:AddStatRow(id, eProps)
-				eProps = eProps or {}
 				if type(id) == "table" then
 					eProps = id
-					id = eProps.Id or eProps.Label or ("Stat_" .. tostring(Section.ItemOrder + 1))
+					id = nil
+				end
+				local ep = NormalizeProps(eProps)
+				if id == nil then
+					id = ep.id or ep.label or ("Stat_" .. tostring(Section.ItemOrder + 1))
 				end
 
-				local rowH = (type(eProps.RowHeight) == "number" and eProps.RowHeight) or 42
-				local iconSize = (type(eProps.IconSize) == "number" and eProps.IconSize) or 28
-				local iconCorner = (type(eProps.IconCorner) == "number" and eProps.IconCorner) or 7
+				local rowH = (type(ep.rowheight) == "number" and ep.rowheight) or 42
+				local iconSize = (type(ep.iconsize) == "number" and ep.iconsize) or 28
+				local iconCorner = (type(ep.iconcorner) == "number" and ep.iconcorner) or 7
 				local textLeft = iconSize + 10
-				local labelScale = (type(eProps.LabelScale) == "number" and math.clamp(eProps.LabelScale, 0.15, 0.75)) or 0.55
+				local labelScale = (type(ep.labelscale) == "number" and math.clamp(ep.labelscale, 0.15, 0.75)) or 0.55
 
+				local rowLabel = ep.label or id
 				local sep = AddRowSeparator()
 				local row = Instance.new("Frame")
 				row.Name = "Stat_" .. tostring(id)
@@ -3226,21 +3452,21 @@ function ManualUI:CreateWindow(props)
 				row.BorderSizePixel = 0
 				row.LayoutOrder = NextOrder()
 				row.Parent = Container
-				RegisterSearchRow(row, sep, eProps.Label or id, eProps.Value)
+				RegisterSearchRow(row, sep, rowLabel, ep.value)
 
 				local pad = Instance.new("UIPadding")
 				pad.PaddingLeft = UDim.new(0, 16)
 				pad.PaddingRight = UDim.new(0, 16)
 				pad.Parent = row
 
-				local iconColor = eProps.IconColor or Color3.fromRGB(255, 55, 95)
+				local iconColor = ep.iconcolor or Color3.fromRGB(255, 55, 95)
 				local iconBg = nil
 
 				local Lbl = Instance.new("TextLabel")
 				Lbl.Size = UDim2.new(labelScale, 0, 1, 0)
 				Lbl.Position = UDim2.fromOffset(0, 0)
 				Lbl.BackgroundTransparency = 1
-				Lbl.Text = tostring(eProps.Label or id)
+				Lbl.Text = tostring(rowLabel)
 				Lbl.TextColor3 = Color3.fromRGB(236, 238, 245)
 				Lbl.TextSize = 14
 				Lbl.FontFace = Fonts.Medium
@@ -3248,14 +3474,14 @@ function ManualUI:CreateWindow(props)
 				Lbl.TextTruncate = Enum.TextTruncate.AtEnd
 				Lbl.Parent = row
 
-				local isCheckMode = eProps.Checked ~= nil
+				local isCheckMode = ep.checked ~= nil
 				local ValLbl = Instance.new("TextLabel")
 				ValLbl.Size = UDim2.new(1 - labelScale, isCheckMode and -26 or -4, 1, 0)
 				ValLbl.AnchorPoint = Vector2.new(1, 0)
 				ValLbl.Position = UDim2.new(1, isCheckMode and -26 or 0, 0, 0)
 				ValLbl.BackgroundTransparency = 1
-				ValLbl.Text = tostring(eProps.Value or "")
-				ValLbl.TextColor3 = eProps.ValueColor or Theme.SubText
+				ValLbl.Text = tostring(ep.value or "")
+				ValLbl.TextColor3 = ep.valuecolor or Theme.SubText
 				ValLbl.TextSize = 13
 				ValLbl.FontFace = Fonts.Mono
 				ValLbl.TextXAlignment = Enum.TextXAlignment.Right
@@ -3357,7 +3583,7 @@ function ManualUI:CreateWindow(props)
 				end
 
 				if isCheckMode then
-					api:SetChecked(eProps.Checked)
+					api:SetChecked(ep.checked)
 				end
 
 				return api
